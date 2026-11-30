@@ -8,7 +8,9 @@ import { extractAvailableFields } from '../mapping/core/data-analyzer.js';
 import { getPropertyInfo, getPropertyConstraints } from '../api/wikidata.js';
 
 /**
- * Mapping of identifier types to their corresponding Wikidata properties
+ * Shared rules for recognizing identifiers and mapping them to Wikidata properties.
+ * Use the first populated capture group for the ID, or the entire match if there is no capture.
+ * An optional normalize function can canonicalize the ID while preserving the original input.
  */
 export const IDENTIFIER_PROPERTY_MAPPINGS = {
     'ark': {
@@ -27,7 +29,8 @@ export const IDENTIFIER_PROPERTY_MAPPINGS = {
         propertyId: 'P269',
         label: 'IdRef ID',
         description: 'identifier for an authority record in the French IdRef repository',
-        pattern: /^https?:\/\/(?:www\.)?idref\.fr\/(\d{8}[\dX])(?:\/id|\.rdf|\.xml)?\/?(?:[?#]\S*)?$/i
+        pattern: /^https?:\/\/(?:www\.)?idref\.fr\/(\d{8}[\dX])(?:\/id|\.rdf|\.xml)?\/?(?:[?#]\S*)?$/i,
+        normalize: identifier => identifier.toUpperCase()
     },
     'geonames': {
         propertyId: 'P1566',
@@ -96,6 +99,39 @@ export const IDENTIFIER_PROPERTY_MAPPINGS = {
         pattern: /id\.loc\.gov\/vocabulary\/iso639-1\/([a-z]{2})/i
     }
 };
+
+// These Wikidata properties accept identifiers even though they have no parser rule.
+const ADDITIONAL_EXTERNAL_ID_PROPERTY_IDS = new Set(['P227', 'P396', 'P646', 'P345']);
+
+/** Identify external-ID properties when a mapping does not provide its datatype. */
+export function isExternalIdentifierProperty(propertyId) {
+    return Boolean(propertyId && (
+        ADDITIONAL_EXTERNAL_ID_PROPERTY_IDS.has(propertyId)
+        || Object.values(IDENTIFIER_PROPERTY_MAPPINGS).some(rule => rule.propertyId === propertyId)
+    ));
+}
+
+function matchRegisteredIdentifier(value) {
+    if (typeof value !== 'string') {
+        return null;
+    }
+
+    for (const [type, rule] of Object.entries(IDENTIFIER_PROPERTY_MAPPINGS)) {
+        const match = value.match(rule.pattern);
+        if (match) {
+            const identifier = match.slice(1).find(Boolean) ?? match[0];
+            return {
+                type,
+                propertyId: rule.propertyId,
+                label: rule.label,
+                identifierValue: rule.normalize ? rule.normalize(identifier) : identifier,
+                originalValue: value
+            };
+        }
+    }
+
+    return null;
+}
 
 /**
  * Detects if a value contains an identifier and returns comprehensive metadata
@@ -215,27 +251,17 @@ export function detectIdentifier(value, fieldKey) {
     if (!value) return null;
     
     // Extract string value from various formats
-    let stringValue = extractStringValue(value);
+    const stringValue = extractStringValue(value);
     if (!stringValue) return null;
     
-    // Check against each identifier pattern
-    for (const [type, config] of Object.entries(IDENTIFIER_PROPERTY_MAPPINGS)) {
-        const match = stringValue.match(config.pattern);
-        if (match) {
-            // Extract the actual identifier value (without URL parts)
-            const identifierValue = type === 'idref' ? match[1].toUpperCase() : match[1] || match[2] || match[0];
-            
-            return {
-                type: type,
-                propertyId: config.propertyId,
-                label: config.label,
-                description: config.description,
-                identifierValue: identifierValue,
-                originalValue: stringValue,
-                fieldKey: fieldKey,
-                confidence: 1.0  // High confidence for pattern matches
-            };
-        }
+    const detection = matchRegisteredIdentifier(stringValue);
+    if (detection) {
+        return {
+            ...detection,
+            description: IDENTIFIER_PROPERTY_MAPPINGS[detection.type].description,
+            fieldKey,
+            confidence: 1.0
+        };
     }
     
     // Check field name hints for identifier types
@@ -520,28 +546,7 @@ export function analyzeFieldsForIdentifiers(items) {
  * @returns {Object|null} Detection result with type and extracted ID, or null if no identifier found
  */
 export function detectValueIdentifier(valueObj) {
-    if (!valueObj || typeof valueObj !== 'object' || !valueObj['@id']) {
-        return null;
-    }
-    
-    const idValue = valueObj['@id'];
-    
-    // Check against each identifier pattern
-    for (const [type, config] of Object.entries(IDENTIFIER_PROPERTY_MAPPINGS)) {
-        const match = idValue.match(config.pattern);
-        if (match) {
-            // Extract the actual identifier value
-            const identifierValue = type === 'idref' ? match[1].toUpperCase() : match[1] || match[2] || match[0];
-            
-            return {
-                type: type,
-                identifierValue: identifierValue,
-                originalValue: idValue,
-                propertyId: config.propertyId,
-                label: config.label
-            };
-        }
-    }
-    
-    return null;
+    return valueObj && typeof valueObj === 'object'
+        ? matchRegisteredIdentifier(valueObj['@id'])
+        : null;
 }

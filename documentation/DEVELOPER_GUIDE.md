@@ -46,6 +46,14 @@ Run the smallest relevant test first, then the appropriate scenario or smoke sui
 - Update a user-facing guide whenever behaviour in a workflow step changes.
 - Keep language plain and describe current behaviour rather than planned functionality.
 
+## Adding an Identifier Parser
+
+Add one rule to `IDENTIFIER_PROPERTY_MAPPINGS` in `src/js/utils/identifier-detection.js`. Give it a unique key, the Wikidata external-ID property, a label, a description, and a regular expression. Capture the bare ID in the first populated capture group. Keep the ID as a string to preserve leading zeros. Use the optional `normalize` function when the identifier has a canonical form, such as the uppercase check character in IdRef.
+
+The rule feeds identifier detection in Mapping, value extraction and source links in Reconciliation, and identifier formatting in Export. Reconciliation also uses the registered property to recognize external-ID mappings that lack datatype metadata. For URL patterns, match the expected host and path and avoid the global and sticky flags so capture groups remain available.
+
+Add a lookup in `src/js/utils/identifier-resolver.js` only when the tool also needs to find an existing Wikidata item from the ID. Test a representative Omeka value with both its original URL and the extracted ID.
+
 ## Issue Handling
 
 Treat GitHub issues as evidence-based backlog items. After a release candidate reaches `test`, close issues confirmed by testing, keep partial items open, and create new issues for new feedback. Avoid a retrospective mass-close before validation.

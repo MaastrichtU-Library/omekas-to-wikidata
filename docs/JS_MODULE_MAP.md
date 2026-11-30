@@ -282,7 +282,8 @@ The application follows a **modular, event-driven architecture**:
 
 ### **utils/identifier-detection.js** and **utils/identifier-resolver.js**
 - Purpose: Detect known identifiers in Omeka values and resolve supported authority identifiers through Wikidata statements.
-- Key exports: `detectIdentifier()`, `detectValueIdentifier()`, `resolveIdentifierToWikidata()`
+- Key exports: `detectIdentifier()`, `detectValueIdentifier()`, `isExternalIdentifierProperty()`, `resolveIdentifierToWikidata()`
+- `IDENTIFIER_PROPERTY_MAPPINGS` is the shared registry for new parser rules, optional normalization, and external-ID datatype inference. See [Adding an Identifier Parser](../documentation/DEVELOPER_GUIDE.md#adding-an-identifier-parser).
 - IdRef support: Recognizes IdRef record and RDF resource URLs, preserves leading zeros, and resolves the ID through P269 when the lookup returns exactly one item.
 
 ### **utils/property-types.js**

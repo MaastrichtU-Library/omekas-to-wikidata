@@ -6,7 +6,7 @@
 
 import { getMockItemsData, getMockMappingData } from '../../data/mock-data.js';
 import { applyTransformationChain } from '../../transformations.js';
-import { detectIdentifier, IDENTIFIER_PROPERTY_MAPPINGS } from '../../utils/identifier-detection.js';
+import { detectIdentifier, IDENTIFIER_PROPERTY_MAPPINGS, isExternalIdentifierProperty } from '../../utils/identifier-detection.js';
 import { resolveOmekaValue, buildIncludedSegmentsSignature } from '../../mapping/core/data-analyzer.js';
 
 function detectIdentifierUrl(value, fieldKey) {
@@ -278,14 +278,13 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
         }
 
         const monolingualPropertyIds = ['P1476', 'P1448', 'P1705', 'P2561', 'P1449', 'P1477', 'P1813', 'P1810', 'P1533'];
-        const externalIdPropertyIds = ['P243', 'P8091', 'P214', 'P213', 'P244', 'P227', 'P269', 'P396', 'P646', 'P345'];
         const timePropertyIds = ['P571', 'P577', 'P569', 'P570', 'P580', 'P582', 'P585', 'P1619', 'P1249'];
 
         if (monolingualPropertyIds.includes(propertyId)) {
             return 'monolingualtext';
         }
 
-        if (externalIdPropertyIds.includes(propertyId)) {
+        if (isExternalIdentifierProperty(propertyId)) {
             return 'external-id';
         }
 

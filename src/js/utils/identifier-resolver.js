@@ -353,7 +353,7 @@ export async function resolveIdentifierToWikidata(identifierType, identifierValu
             // For language codes, check the mapping
             return LANGUAGE_MAPPING[originalUrl] || null;
         default:
-            console.warn(`Unknown identifier type: ${identifierType}`);
+            // A parser can supply an external ID without supporting a QID lookup.
             return null;
     }
 }

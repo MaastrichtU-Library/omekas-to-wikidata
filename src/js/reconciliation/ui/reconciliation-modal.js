@@ -11,6 +11,7 @@
 
 import { createElement } from '../../ui/components.js';
 import { getOmekaFieldFriendlyName } from '../../mapping/core/data-analyzer.js';
+import { isExternalIdentifierProperty } from '../../utils/identifier-detection.js';
 import { searchWikidataItems as searchWikidataItemsByName } from '../../utils/wikidata-search.js';
 import { createReconciliationSourceLink } from './reconciliation-display.js';
 import { 
@@ -486,11 +487,6 @@ function getPropertyTypeByWikidataId(propertyId) {
         'P1476', 'P1448', 'P1705', 'P2561', 'P1449', 'P1477', 'P1813', 'P1810', 'P1533'
     ];
     
-    // Known external-id properties
-    const externalIdPropertyIds = [
-        'P243', 'P8091', 'P214', 'P213', 'P244', 'P227', 'P269', 'P396', 'P646', 'P345'
-    ];
-    
     // Known time properties
     const timePropertyIds = [
         'P571', 'P577', 'P569', 'P570', 'P580', 'P582', 'P585', 'P1619', 'P1249'
@@ -504,7 +500,7 @@ function getPropertyTypeByWikidataId(propertyId) {
         return 'monolingualtext';
     }
     
-    if (externalIdPropertyIds.includes(propertyId)) {
+    if (isExternalIdentifierProperty(propertyId)) {
         return 'external-id';
     }
     
