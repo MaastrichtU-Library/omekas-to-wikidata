@@ -78,7 +78,7 @@ Each value shows a source badge, for example `Literal`, `ValueSuggest: VIAF`, or
 
 - Click a suggested result to select it.
 - Click a QID to open that item in Wikidata for verification.
-- When an IdRef URL yields a Wikidata QID, open the original URL below the value to compare both authority records. The review dialog shows the same link.
+- Recognized identifier URLs, including IdRef, VIAF, and WorldCat OCLC, stay clickable below the reconciliation value and in the review dialog. Use them to verify the original record while reviewing an extracted ID or a Wikidata match.
 - Press `1` to `9` to select the matching visible result by its number.
 - Press `I` to skip the current value.
 - Use **Apply this choice to identical values in this row** when the same value occurs repeatedly in the mapped field.

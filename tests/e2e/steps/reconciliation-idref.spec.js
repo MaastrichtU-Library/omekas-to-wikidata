@@ -110,6 +110,7 @@ test('IdRef URLs resolve to Wikidata items and normalize to bare P269 values @re
   expect(savedMatches.idref).toMatchObject({ type: 'custom', datatype: 'external-id', value: '028017099' });
   expect(savedMatches.item).toMatchObject({ type: 'wikidata', id: 'Q1703019' });
   const prozorSourceUrl = 'http://www.idref.fr/028017099/id';
-  await expect(app.reconciliation.reconciliationTable.getByRole('link', { name: prozorSourceUrl, exact: true })).toHaveAttribute('href', prozorSourceUrl);
+  const addresseeRow = app.reconciliation.reconciliationTable.getByRole('row').filter({ has: page.getByRole('link', { name: 'P1817', exact: true }) });
+  await expect(addresseeRow.getByRole('link', { name: prozorSourceUrl, exact: true })).toHaveAttribute('href', prozorSourceUrl);
   expect([...new Set(lookupIds)].sort()).toEqual(['027333779', '028017099', '032274432', '165197641']);
 });

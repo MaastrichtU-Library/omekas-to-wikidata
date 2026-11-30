@@ -63,6 +63,14 @@ test.describe('Reconciliation provenance badges @reconciliation-provenance', () 
     await expect(badges.nth(1)).toHaveText('ValueSuggest: VIAF');
     await expect(badges.nth(2)).toHaveText('ValueSuggest: GeoNames');
     await expect(badges.nth(3)).toHaveText('Wikidata');
+
+    const sourceLinks = app.reconciliation.reconciliationTable.locator('.reconciliation-source-link');
+    await expect(sourceLinks).toHaveText([
+      'https://viaf.org/viaf/123456',
+      'https://www.geonames.org/2759794',
+      'https://www.wikidata.org/entity/Q42'
+    ]);
+    await expect(sourceLinks.first()).toHaveAttribute('href', 'https://viaf.org/viaf/123456');
   });
 
   test('renders the apply-identical-values control inline when duplicate values exist in the same mapped field', async ({ page }) => {

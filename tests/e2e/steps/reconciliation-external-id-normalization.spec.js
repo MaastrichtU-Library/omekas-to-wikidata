@@ -47,9 +47,12 @@ test.describe('Reconciliation external-id normalization @reconciliation', () => 
 
     const firstValue = page.locator('.property-cell .value-text').first();
     await expect(firstValue).toHaveText('1453617041');
+    const sourceUrl = 'https://maastrichtuniversity.on.worldcat.org/oclc/1453617041';
+    await expect(app.reconciliation.reconciliationTable.getByRole('link', { name: sourceUrl, exact: true })).toHaveAttribute('href', sourceUrl);
 
     await firstValue.click();
     await expect(page.locator('#external-id-input')).toHaveValue('1453617041');
+    await expect(app.modalContent.getByRole('link', { name: sourceUrl, exact: true })).toHaveAttribute('href', sourceUrl);
     await page.locator('#confirm-btn').click();
     await expect(page.locator('#modal-container')).toBeHidden();
 

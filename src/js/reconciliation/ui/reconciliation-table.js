@@ -411,7 +411,7 @@ function createValueElement(itemId, property, valueIndex, value, openReconciliat
     }
 
     valueDiv.appendChild(textSpan);
-    const sourceLink = createReconciliationSourceLink(valueDetail.sourceUrl);
+    const sourceLink = createReconciliationSourceLink(valueDetail.sourceUrl, valueDetail.value);
     if (sourceLink) {
         valueDiv.appendChild(sourceLink);
     }

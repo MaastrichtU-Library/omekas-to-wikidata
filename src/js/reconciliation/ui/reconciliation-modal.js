@@ -51,7 +51,7 @@ function createModalContextBanner(itemId, property, valueIndex, value, keyObjOrM
     const valueContext = createElement('div', {
         className: 'reconciliation-modal-context__value'
     }, value || 'Empty value');
-    const sourceLink = createReconciliationSourceLink(sourceUrl);
+    const sourceLink = createReconciliationSourceLink(sourceUrl, value);
     if (sourceLink) {
         valueContext.appendChild(sourceLink);
     }

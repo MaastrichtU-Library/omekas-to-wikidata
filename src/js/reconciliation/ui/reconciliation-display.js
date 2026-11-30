@@ -7,7 +7,7 @@
 import { createElement } from '../../ui/components.js';
 
 /** Create a link to the original authority URL when available. */
-export function createReconciliationSourceLink(sourceUrl) {
+export function createReconciliationSourceLink(sourceUrl, value) {
     if (typeof sourceUrl !== 'string' || !/^https?:\/\/\S+$/i.test(sourceUrl)) {
         return null;
     }
@@ -18,7 +18,7 @@ export function createReconciliationSourceLink(sourceUrl) {
         target: '_blank',
         rel: 'noopener noreferrer',
         title: 'Open original source in a new tab'
-    }, sourceUrl);
+    }, sourceUrl === value ? 'Open source URL' : sourceUrl);
 }
 
 /**

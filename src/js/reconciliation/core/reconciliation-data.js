@@ -9,6 +9,12 @@ import { applyTransformationChain } from '../../transformations.js';
 import { detectIdentifier, IDENTIFIER_PROPERTY_MAPPINGS } from '../../utils/identifier-detection.js';
 import { resolveOmekaValue, buildIncludedSegmentsSignature } from '../../mapping/core/data-analyzer.js';
 
+function detectIdentifierUrl(value, fieldKey) {
+    return typeof value === 'string' && /^https?:\/\/\S+$/i.test(value)
+        ? detectIdentifier(value, fieldKey)
+        : null;
+}
+
 function getResourceClassUri(rawValue, fallbackUri = null) {
     if (typeof rawValue === 'string' && /^https?:\/\//i.test(rawValue)) {
         return rawValue;
@@ -422,11 +428,13 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
             return null;
         }
 
+        const linkedUrl = preparedValue?.['@id'];
+        const linkedIdentifier = detectIdentifierUrl(linkedUrl, key);
+        const sourceIdentifier = linkedIdentifier ?? detectIdentifierUrl(resolvedValue.value, key);
         const matchedQid = preparedValue?.identifier_matched_to_wikidata_item;
-        const sourceUrl = preparedValue?.['@id'];
         const useIdRefMatch = propertyDatatype === 'wikibase-item'
             && !selectedAtField && (!extractionMode || extractionMode === 'auto')
-            && typeof sourceUrl === 'string' && IDENTIFIER_PROPERTY_MAPPINGS.idref.pattern.test(sourceUrl)
+            && typeof linkedUrl === 'string' && IDENTIFIER_PROPERTY_MAPPINGS.idref.pattern.test(linkedUrl)
             && /^Q[1-9]\d*$/.test(matchedQid);
         const value = useIdRefMatch ? matchedQid : resolvedValue.value;
 
@@ -439,7 +447,7 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
             sourceKey: resolvedValue.sourceKey ?? resolvedValue.sourceType ?? resolvedValue.valueSource ?? null,
             sourceLabel: resolvedValue.sourceLabel ?? null,
             sourceDetail: resolvedValue.sourceDetail ?? null,
-            sourceUrl: useIdRefMatch ? sourceUrl : null,
+            sourceUrl: sourceIdentifier?.originalValue ?? null,
             segmentKey: resolvedValue.segmentKey ?? null,
             segmentLabel: resolvedValue.segmentLabel ?? null,
             segmentPreview: resolvedValue.segmentPreview ?? null,
