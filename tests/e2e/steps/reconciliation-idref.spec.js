@@ -1,0 +1,98 @@
+import { readFile } from 'node:fs/promises';
+import { test, expect } from '@playwright/test';
+import { OmekaToWikidataPage } from '../../helpers/page-objects.js';
+
+test('IdRef URLs resolve to Wikidata items and normalize to bare P269 values @reconciliation', async ({ page }) => {
+  const app = new OmekaToWikidataPage(page);
+  const exactMatches = {
+    '028017099': { id: 'Q1703019', label: 'Moritz Prozor' },
+    '165197641': { id: 'Q61108982', label: 'Greta Prozor' },
+    '027333779': { id: 'Q7724', label: 'August Strindberg' }
+  };
+  const lookupIds = [];
+
+  await page.route('https://query.wikidata.org/sparql?**', async route => {
+    const query = new URL(route.request().url()).searchParams.get('query');
+    const id = query.match(/wdt:P269 "(\d{8}[\dX])"/)?.[1];
+    lookupIds.push(id);
+    const match = exactMatches[id];
+    const bindings = match ? [{ item: { value: `http://www.wikidata.org/entity/${match.id}` } }] : [];
+    await route.fulfill({ json: { results: { bindings } } });
+  });
+  await page.route('https://wikidata.reconci.link/**', route => route.fulfill({ json: { q1: { result: [] } } }));
+  await page.route('https://www.wikidata.org/w/api.php?**', async route => {
+    const params = new URL(route.request().url()).searchParams;
+    const match = Object.values(exactMatches).find(item => item.id === params.get('search'));
+    await route.fulfill({ json: { search: match ? [match] : [], entities: {} } });
+  });
+
+  const dataset = await readFile(new URL('../../../src/assets/test-data/idref-omeka.json', import.meta.url), 'utf8');
+  await app.goto();
+  await app.verifyPageTitle();
+  await app.openManualJsonInput();
+  await app.enterManualJson(dataset);
+  await app.processManualJson();
+  await app.proceedToMapping();
+  await expect(app.mapping.nonLinkedKeys).toContainText('dcterms:contributor');
+
+  const mapping = {
+    version: '1.0',
+    mappings: {
+      mapped: [
+        {
+          key: 'dcterms:creator',
+          mappingId: 'dcterms:creator::P50',
+          extractionMode: 'auto',
+          property: { id: 'P50', label: 'author', datatype: 'wikibase-item' }
+        },
+        {
+          key: 'dcterms:contributor',
+          mappingId: 'dcterms:contributor::P1817',
+          extractionMode: 'auto',
+          property: { id: 'P1817', label: 'addressee', datatype: 'wikibase-item' }
+        },
+        {
+          key: 'dcterms:contributor',
+          mappingId: 'dcterms:contributor::P269',
+          extractionMode: 'auto',
+          property: { id: 'P269', label: 'IdRef ID', datatype: 'external-id' }
+        }
+      ]
+    }
+  };
+  await app.mapping.loadMappingFileInput.setInputFiles({
+    name: 'idref-mapping.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(mapping))
+  });
+  await expect(app.mapping.mappedKeys).toContainText('IdRef ID');
+  await app.enableTestMode();
+  await app.navigateToStep(3);
+
+  const values = app.reconciliation.reconciliationTable.locator('.property-cell .value-text');
+  await expect(values.getByText('Strindberg, August (1849-1912)', { exact: true })).toBeVisible();
+  await expect(values.getByText('Q7724', { exact: true })).toBeVisible();
+  await expect(values.getByText('Q61108982', { exact: true })).toBeVisible();
+  await expect(values.getByText('165197641', { exact: true })).toBeVisible();
+
+  await values.getByText('028017099', { exact: true }).click();
+  await expect(page.locator('#external-id-input')).toHaveValue('028017099');
+  await page.locator('#confirm-btn').click();
+  await expect(app.modalContainer).toBeHidden();
+
+  await values.getByText('Q1703019', { exact: true }).click();
+  const match = page.locator('[data-match-id="Q1703019"]');
+  await expect(match).toContainText('Moritz Prozor');
+  await match.click();
+
+  const savedMatches = await page.evaluate(() => {
+    const { properties } = window.debugState.getState().reconciliationData['item-0'];
+    return {
+      idref: properties['dcterms:contributor::P269'].reconciled[0].selectedMatch,
+      item: properties['dcterms:contributor::P1817'].reconciled[0].selectedMatch
+    };
+  });
+  expect(savedMatches.idref).toMatchObject({ type: 'custom', datatype: 'external-id', value: '028017099' });
+  expect(savedMatches.item).toMatchObject({ type: 'wikidata', id: 'Q1703019' });
+  expect([...new Set(lookupIds)].sort()).toEqual(['027333779', '028017099', '032274432', '165197641']);
+});

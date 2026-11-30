@@ -106,6 +106,8 @@ Start with Label and Instance of, then map only the Omeka S fields you want to r
 ### 3️⃣ Reconciliation
 Review individual values, verify Wikidata QIDs, choose label languages, validate dates and identifiers, and use source badges to see whether a value came from literal text, an authority, or Wikidata.
 
+To try IdRef reconciliation, paste the [Omeka S test data](src/assets/test-data/idref-omeka.json) into **Input → Enter JSON manually**. In Mapping, leave value extraction on **Automatic** and map `dcterms:contributor` to an item-valued property such as **addressee (P1817)** for the test. In Reconciliation, Maurice Prozor's IdRef link should yield `Q1703019`. To check identifier extraction, map the same source field to **IdRef ID (P269)** and look for `028017099`.
+
 ### 4️⃣ References
 Assign detected or custom source URLs to mapped properties. This step focuses on provenance for statements rather than a separate item designer.
 

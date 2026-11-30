@@ -13,6 +13,7 @@
 | Search Wikidata properties | `mapping/core/property-searcher.js` |
 | Transform field values | `transformations.js` |
 | Reconcile entities with Wikidata | `steps/reconciliation.js`, `reconciliation/` |
+| Detect authority URLs and find matching Wikidata items | `utils/identifier-detection.js`, `utils/identifier-resolver.js` |
 | Detect and display reference links | `steps/step4.js`, `references/` |
 | Call Wikidata API | `api/wikidata.js` |
 | Create UI elements | `ui/components.js` |
@@ -162,6 +163,7 @@ The application follows a **modular, event-driven architecture**:
 **reconciliation-data.js**
 - Purpose: Manage reconciliation data and results
 - Key exports: `storeReconciliationResult()`, `getReconciliationStatus()`
+- IdRef values mapped to P269 are reduced to the bare identifier. Automatic extraction for item-valued mappings uses a unique Wikidata match from P269 when available. Explicit extraction choices still apply.
 - Features: Resolves Omeka values through shared extraction modes, hydrates cached Omeka resource-class labels/terms for `o:resource_class`, supports manual guided `Instance of` text as a reconciliation source, extracts object-specific field overrides, preserves per-value provenance and segment metadata, deduplicates identical resolved segments within a field, normalizes recognized external identifier URLs to bare identifier values, backfills template display labels when needed, preserves unchanged reconciliation rows via mapping/value signatures, and respects mapping order with Label/Instance of priority in Step 3
 
 **reconciliation-progress.js**
@@ -276,6 +278,11 @@ The application follows a **modular, event-driven architecture**:
 - Purpose: Shared Wikidata item lookup helpers
 - Key exports: `getWikidataSearchQueries()`, `searchWikidataItems()`
 - Features: Searches the original value plus a safe `Family name, given name` -> `given name Family name` variant, then deduplicates returned QIDs while retaining the original-query order
+
+### **utils/identifier-detection.js** and **utils/identifier-resolver.js**
+- Purpose: Detect known identifiers in Omeka values and resolve supported authority identifiers through Wikidata statements.
+- Key exports: `detectIdentifier()`, `detectValueIdentifier()`, `resolveIdentifierToWikidata()`
+- IdRef support: Recognizes IdRef record and RDF resource URLs, preserves leading zeros, and resolves the ID through P269 when the lookup returns exactly one item.
 
 ### **utils/property-types.js**
 - Purpose: Property type detection and input handling

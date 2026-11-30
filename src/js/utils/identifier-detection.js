@@ -23,6 +23,12 @@ export const IDENTIFIER_PROPERTY_MAPPINGS = {
         description: 'identifier for the Virtual International Authority File database',
         pattern: /viaf\.org\/viaf\/(\d+)|^viaf:(\d+)/i
     },
+    'idref': {
+        propertyId: 'P269',
+        label: 'IdRef ID',
+        description: 'identifier for an authority record in the French IdRef repository',
+        pattern: /^https?:\/\/(?:www\.)?idref\.fr\/(\d{8}[\dX])(?:\/id|\.rdf|\.xml)?\/?(?:[?#]\S*)?$/i
+    },
     'geonames': {
         propertyId: 'P1566',
         label: 'GeoNames ID',
@@ -217,7 +223,7 @@ export function detectIdentifier(value, fieldKey) {
         const match = stringValue.match(config.pattern);
         if (match) {
             // Extract the actual identifier value (without URL parts)
-            const identifierValue = match[1] || match[2] || match[0];
+            const identifierValue = type === 'idref' ? match[1].toUpperCase() : match[1] || match[2] || match[0];
             
             return {
                 type: type,
@@ -525,7 +531,7 @@ export function detectValueIdentifier(valueObj) {
         const match = idValue.match(config.pattern);
         if (match) {
             // Extract the actual identifier value
-            const identifierValue = match[1] || match[2] || match[0];
+            const identifierValue = type === 'idref' ? match[1].toUpperCase() : match[1] || match[2] || match[0];
             
             return {
                 type: type,

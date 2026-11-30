@@ -14,13 +14,15 @@ const resolutionCache = new Map();
 /**
  * Execute SPARQL query against Wikidata
  * @param {string} query - SPARQL query
+ * @param {AbortSignal} [signal] - Optional request cancellation signal
  * @returns {Promise<Object>} Query results
  */
-async function executeSparqlQuery(query) {
+async function executeSparqlQuery(query, signal) {
     const url = `${WIKIDATA_SPARQL_ENDPOINT}?query=${encodeURIComponent(query)}&format=json`;
     
     try {
         const response = await fetch(url, {
+            signal,
             headers: {
                 'Accept': 'application/sparql-results+json',
                 'User-Agent': 'OmekaS-to-Wikidata-Converter/1.0'
@@ -70,6 +72,34 @@ export async function resolveVIAFToWikidata(viafId) {
     
     resolutionCache.set(cacheKey, null);
     return null;
+}
+
+/** Resolve an IdRef ID when exactly one Wikidata item carries it. */
+async function resolveIdRefToWikidata(idrefId) {
+    if (!/^\d{8}[\dX]$/.test(idrefId)) {
+        return null;
+    }
+
+    const cacheKey = `idref:${idrefId}`;
+    if (!resolutionCache.has(cacheKey)) {
+        // Share the request when an IdRef link appears in several records.
+        const request = (async () => {
+            try {
+                const query = `SELECT DISTINCT ?item WHERE { ?item wdt:P269 "${idrefId}" . } LIMIT 2`;
+                const { results: { bindings } } = await executeSparqlQuery(query, AbortSignal.timeout(10000));
+                return bindings.length === 1
+                    ? bindings[0].item.value.match(/\/(Q[1-9]\d*)$/)?.[1] ?? null
+                    : null;
+            } catch (error) {
+                resolutionCache.delete(cacheKey);
+                console.warn(`Failed to resolve IdRef ${idrefId}:`, error);
+                return null;
+            }
+        })();
+        resolutionCache.set(cacheKey, request);
+    }
+
+    return await resolutionCache.get(cacheKey);
 }
 
 /**
@@ -305,6 +335,8 @@ export async function resolveIdentifierToWikidata(identifierType, identifierValu
     switch (identifierType) {
         case 'viaf':
             return await resolveVIAFToWikidata(identifierValue);
+        case 'idref':
+            return await resolveIdRefToWikidata(identifierValue);
         case 'geonames':
             return await resolveGeoNamesToWikidata(identifierValue);
         case 'oclc':

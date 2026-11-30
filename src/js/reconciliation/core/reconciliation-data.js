@@ -6,7 +6,7 @@
 
 import { getMockItemsData, getMockMappingData } from '../../data/mock-data.js';
 import { applyTransformationChain } from '../../transformations.js';
-import { detectIdentifier } from '../../utils/identifier-detection.js';
+import { detectIdentifier, IDENTIFIER_PROPERTY_MAPPINGS } from '../../utils/identifier-detection.js';
 import { resolveOmekaValue, buildIncludedSegmentsSignature } from '../../mapping/core/data-analyzer.js';
 
 function getResourceClassUri(rawValue, fallbackUri = null) {
@@ -392,6 +392,9 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
         }
 
         const detectedIdentifier = detectIdentifier(rawValue, key);
+        if (detectedIdentifier?.type === 'idref' && keyOrKeyObj.property?.id !== detectedIdentifier.propertyId) {
+            return rawValue;
+        }
         return detectedIdentifier?.identifierValue || rawValue;
     };
 
@@ -419,10 +422,17 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
             return null;
         }
 
+        const matchedQid = preparedValue?.identifier_matched_to_wikidata_item;
+        const useIdRefMatch = propertyDatatype === 'wikibase-item'
+            && !selectedAtField && (!extractionMode || extractionMode === 'auto')
+            && IDENTIFIER_PROPERTY_MAPPINGS.idref.pattern.test(preparedValue?.['@id'])
+            && /^Q[1-9]\d*$/.test(matchedQid);
+        const value = useIdRefMatch ? matchedQid : resolvedValue.value;
+
         return {
-            value: resolvedValue.value,
-            language: resolvedValue.language ?? null,
-            matchedPart: resolvedValue.matchedPart ?? null,
+            value,
+            language: useIdRefMatch ? null : resolvedValue.language ?? null,
+            matchedPart: useIdRefMatch ? '@id' : resolvedValue.matchedPart ?? null,
             resolvedMode: resolvedValue.resolvedMode ?? extractionMode ?? 'auto',
             sourceType: resolvedValue.sourceType ?? resolvedValue.valueSource ?? null,
             sourceKey: resolvedValue.sourceKey ?? resolvedValue.sourceType ?? resolvedValue.valueSource ?? null,
@@ -432,7 +442,9 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
             segmentLabel: resolvedValue.segmentLabel ?? null,
             segmentPreview: resolvedValue.segmentPreview ?? null,
             segmentKind: resolvedValue.segmentKind ?? null,
-            dedupeKey: resolvedValue.dedupeKey ?? `${String(resolvedValue.value).trim().toLowerCase()}::${resolvedValue.sourceKey ?? resolvedValue.sourceType ?? resolvedValue.valueSource ?? 'value'}`
+            dedupeKey: useIdRefMatch
+                ? `${resolvedValue.sourceKey}::${value}`
+                : resolvedValue.dedupeKey ?? `${String(value).trim().toLowerCase()}::${resolvedValue.sourceKey ?? resolvedValue.sourceType ?? resolvedValue.valueSource ?? 'value'}`
         };
     };
 
