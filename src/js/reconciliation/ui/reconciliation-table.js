@@ -205,7 +205,10 @@ export function updateCellDisplayWithMatch(itemId, mappingId, valueIndex, bestMa
                 
                 // Just show percentage, not the specific match details
                 const matchLabel = bestMatch.label || bestMatch.name || 'Unlabeled item';
-                if (bestMatch.fallback) {
+                if (bestMatch.matchReason) {
+                    statusSpan.textContent = 'Wikidata candidate to review';
+                    statusSpan.title = `${bestMatch.matchReason}: ${matchLabel}`;
+                } else if (bestMatch.fallback) {
                     statusSpan.textContent = 'Search result - review needed';
                     statusSpan.title = `Wikidata search result: ${matchLabel}. This is not a similarity score.`;
                 } else {

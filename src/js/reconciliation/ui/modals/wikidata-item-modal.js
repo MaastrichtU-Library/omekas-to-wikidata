@@ -14,6 +14,8 @@
  */
 
 import { searchWikidataItems } from '../../../utils/wikidata-search.js';
+import { describeItemLookup, resolveItemCandidates } from '../../../utils/identifier-resolver.js';
+import { isWebUrl } from '../../../mapping/core/value-parts.js';
 
 /**
  * Create Wikidata Item reconciliation modal content
@@ -51,17 +53,12 @@ export function createWikidataItemModal(itemId, property, valueIndex, value, pro
             <span class="data-type-value">Wikidata Item</span>
         </div>
 
-        <div class="value-display">
-            <div class="section-title">Omeka S Value</div>
-            <div class="original-value">${escapeHtml(value)}</div>
-        </div>
-
         <div class="wikidata-item-section">
             <div class="current-selection current-selection--hidden" id="current-wikidata-selection"></div>
 
             <!-- Existing Matches -->
             <div class="existing-matches" id="existing-matches">
-                <div class="section-title">Existing Matches</div>
+                <div class="section-title">Suggested Wikidata items</div>
                 <div class="loading-indicator">Finding matches...</div>
             </div>
 
@@ -71,7 +68,7 @@ export function createWikidataItemModal(itemId, property, valueIndex, value, pro
                 <div class="manual-search-help">Search here to override an automatic suggestion or correct an earlier choice.</div>
                 <div class="search-container">
                     <input type="text" id="wikidata-search" class="search-input"
-                           placeholder="Type to search..." value="${escapeHtml(value)}" style="width: 100%;">
+                           placeholder="Type to search..." value="${escapeHtml(isWebUrl(value) ? '' : value)}" style="width: 100%;">
                 </div>
                 <div class="search-results" id="search-results"></div>
             </div>
@@ -100,6 +97,7 @@ export function initializeWikidataItemModal(modalElement) {
     const value = modalElement.dataset.value;
     const preservedSelection = window.currentModalContext?.currentSelection || null;
     const preservedStatus = window.currentModalContext?.currentStatus || 'pending';
+    const itemLookup = window.currentModalContext?.itemLookup;
     // Dataset attributes are lost when modal is created from innerHTML
     // So we need to get existingMatches from window.currentModalContext instead
     let existingMatches = modalElement.dataset.existingMatches ?
@@ -122,6 +120,7 @@ export function initializeWikidataItemModal(modalElement) {
             JSON.parse(modalElement.dataset.propertyData) : null,
         dataType: 'wikibase-item',
         existingMatches: existingMatches,  // Now this has the correct value from the fallback above
+        itemLookup,
         modalType: 'wikidata-item',
         currentStatus: preservedStatus,
         currentSelection: preservedSelection
@@ -158,60 +157,46 @@ export function initializeWikidataItemModal(modalElement) {
  */
 export async function loadWikidataItemMatches(value, existingMatches = null) {
     const matchesContainer = document.getElementById('existing-matches');
-    if (!matchesContainer) {
-        return;
+    const context = window.currentModalContext;
+    if (!matchesContainer || !context) return;
+
+    const lookup = context.itemLookup;
+    const exact = await resolveItemCandidates(lookup);
+    const hasSearchText = Boolean(value.trim()) && !isWebUrl(value);
+    const matches = exact.matches.length > 0 ? exact.matches
+        : existingMatches?.length > 0 ? existingMatches
+            : hasSearchText ? await searchWikidataEntities(value) : [];
+    if (!matchesContainer.isConnected || window.currentModalContext !== context) return;
+
+    let route = hasSearchText ? 'Search by label or text' : 'No label to search. Use manual search.';
+    if (lookup) {
+        const reason = describeItemLookup(lookup);
+        if (exact.status === 'matched') route = lookup.method === 'direct' ? reason : `Matched via ${reason}`;
+        if (exact.status === 'ambiguous') {
+            const count = exact.moreMatches ? `First ${exact.matches.length}` : `${exact.matches.length}`;
+            route = `${count} exact matches via ${reason}. Select a match below.`;
+        }
+        if (exact.status === 'no-match') route = `No exact match via ${reason}. ${route}`;
+        if (exact.status === 'unavailable') route = `Lookup unavailable for ${reason}. ${route}`;
+        if (exact.incomplete && exact.matches.length) route += ' One Wikidata lookup was unavailable.';
     }
 
-    // CRITICAL FIX: Check if container already has valid match data displayed
-    // Don't replace reconciliation results that were already loaded
-    const hasExistingMatchList = matchesContainer.querySelector('.matches-list');
-    const hasLoadingIndicator = matchesContainer.innerHTML.includes('Finding matches...');
+    context.existingMatches = matches;
+    context.itemMatchRoute = route;
+    renderSuggestedItems(matchesContainer, context);
+}
 
-    if (hasExistingMatchList && !hasLoadingIndicator) {
-        return;
-    }
-
-    try {
-        let matches = existingMatches;
-
-        // If no existing matches provided, search for new ones
-        if (!matches || matches.length === 0) {
-            matches = await searchWikidataEntities(value);
-        }
-
-        if (matches && matches.length > 0) {
-            const topMatches = matches.slice(0, 3); // Show top 3 matches
-
-            matchesContainer.innerHTML = `
-                <div class="section-title">Existing Matches</div>
-                <div class="matches-list">
-                    ${topMatches.map(match => createWikidataMatchItem(match)).join('')}
-                </div>
-                ${matches.length > 3 ? `
-                    <button class="btn btn-link" onclick="showAllWikidataMatches()">Show all ${matches.length} matches</button>
-                ` : ''}
-            `;
-
-        } else {
-            // Only show "no matches" if container is in loading state
-            // Don't replace existing valid match data
-            if (hasLoadingIndicator || !hasExistingMatchList) {
-                matchesContainer.innerHTML = `
-                    <div class="section-title">Existing Matches</div>
-                    <div class="no-matches">No automatic matches found</div>
-                `;
-            }
-        }
-    } catch (error) {
-        console.error('Error loading Wikidata matches:', error);
-        // Only show error if container doesn't already have valid data
-        if (hasLoadingIndicator || !hasExistingMatchList) {
-            matchesContainer.innerHTML = `
-                <div class="section-title">Existing Matches</div>
-                <div class="error-message">Error loading matches</div>
-            `;
-        }
-    }
+function renderSuggestedItems(container, { existingMatches: matches, itemMatchRoute: route }, showAll = false) {
+    const visibleMatches = showAll ? matches : matches.slice(0, 3);
+    container.innerHTML = `
+        <div class="section-title">Suggested Wikidata items</div>
+        <div class="item-match-route">${escapeHtml(route)}</div>
+        ${visibleMatches.length ? `<div class="matches-list">${visibleMatches.map(createWikidataMatchItem).join('')}</div>`
+            : '<div class="no-matches">No automatic matches found</div>'}
+        ${matches.length > 3 ? showAll
+            ? '<button class="btn btn-link" onclick="showTopWikidataMatches()">Show fewer matches</button>'
+            : `<button class="btn btn-link" onclick="showAllWikidataMatches()">Show all ${matches.length} matches</button>` : ''}
+    `;
 }
 
 /**
@@ -409,41 +394,16 @@ window.applyWikidataMatchDirectly = function(matchId) {
     }
 };
 
-window.showAllWikidataMatches = async function() {
-    const value = window.currentModalContext?.originalValue;
-    if (!value) return;
-    
+window.showAllWikidataMatches = function() {
     const matchesContainer = document.getElementById('existing-matches');
-    if (!matchesContainer) return;
-    
-    try {
-        let matches = window.currentModalContext?.existingMatches;
-        
-        // If no existing matches, search for new ones
-        if (!matches || matches.length === 0) {
-            matches = await searchWikidataEntities(value);
-        }
-        
-        if (matches && matches.length > 0) {
-            matchesContainer.innerHTML = `
-                <div class="section-title">All Matches</div>
-                <div class="matches-list">
-                    ${matches.map(match => createWikidataMatchItem(match)).join('')}
-                </div>
-                <button class="btn btn-link" onclick="showTopWikidataMatches()">Show fewer matches</button>
-            `;
-        }
-    } catch (error) {
-        console.error('Error showing all Wikidata matches:', error);
-    }
+    const context = window.currentModalContext;
+    if (matchesContainer && context?.existingMatches?.length) renderSuggestedItems(matchesContainer, context, true);
 };
 
 window.showTopWikidataMatches = function() {
-    const value = window.currentModalContext?.originalValue;
-    if (value) {
-        const existingMatches = window.currentModalContext?.existingMatches;
-        loadWikidataItemMatches(value, existingMatches);
-    }
+    const matchesContainer = document.getElementById('existing-matches');
+    const context = window.currentModalContext;
+    if (matchesContainer && context?.existingMatches?.length) renderSuggestedItems(matchesContainer, context);
 };
 
 window.confirmWikidataSelection = function() {

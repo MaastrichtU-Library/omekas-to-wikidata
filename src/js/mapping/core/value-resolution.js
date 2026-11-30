@@ -895,7 +895,11 @@ export function resolveOmekaValue(rawValue, options = {}) {
         string: EXTRACTION_MODES.DISPLAY_TEXT,
         url: sourceUrl ? EXTRACTION_MODES.SOURCE_URL : EXTRACTION_MODES.DISPLAY_TEXT
     };
+    const resourceMode = typeof rawValue?.type === 'string' && rawValue.type.startsWith('resource') && candidates.labelValue
+        ? EXTRACTION_MODES.DISPLAY_TEXT
+        : null;
     const automaticMode = automaticModeByTarget[propertyDatatype]
+        || resourceMode
         || automaticModeBySource[sourceMetadata.sourceType]
         || getDefaultExtractionMode(fieldProfile ?? buildObservedFieldProfile(rawValue), propertyDatatype);
     const effectiveMode = extractionMode === EXTRACTION_MODES.AUTO

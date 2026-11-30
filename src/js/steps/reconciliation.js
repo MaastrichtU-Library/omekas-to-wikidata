@@ -35,7 +35,7 @@ import { showMessage } from '../ui/components.js';
 import {
     // Core data processing
     calculateTotalReconciliableCells,
-    extractPropertyValues,
+    extractPropertyValueDetails,
     combineAndSortProperties,
     createMockDataLoader,
     createOriginalKeyInfoGetter,
@@ -58,7 +58,6 @@ import {
     // Entity matching
     isDateValue,
     escapeHtml,
-    createAutomaticReconciliation,
     tryReconciliationApi,
     parseReconciliationResults,
     tryDirectWikidataSearch,
@@ -81,8 +80,6 @@ import {
     createRestoreReconciliationDisplayFactory,
     
     // Modal UI
-    displayReconciliationResults,
-    displayHighConfidenceMatches,
     displayFallbackOptions,
     showCustomInputInterface,
     setupManualSearchInFallback,
@@ -100,7 +97,6 @@ import {
     getPropertyDescription,
     getWikidataUrlForProperty,
     displayAutomaticMatches,
-    displayReconciliationError
 } from '../reconciliation/index.js';
 
 /**
@@ -210,21 +206,6 @@ export function setupReconciliationStep(state) {
         const getOriginalKeyInfo = createOriginalKeyInfoGetter(reconciliationData, state);
         const getReconciliationRequirementReason = createReconciliationRequirementReasonGetter(state, getPropertyDisplayInfo);
         
-        // Entity matching functions
-        const performAutomaticReconciliation = createAutomaticReconciliation({
-            reconciliationData,
-            state,
-            storeAllMatches: null, // Will be set after progress functions
-            storeEmptyMatches: null, // Will be set after progress functions
-            displayReconciliationResults,
-            displayReconciliationError,
-            markCellAsReconciled: null, // Will be set after progress functions
-            modalUI,
-            currentReconciliationCell,
-            getAutoAdvanceSetting: () => autoAdvanceSetting,
-            reconcileNextUnprocessedCell: null // Will be set later
-        });
-        
         // Progress and state management functions
         const calculateCurrentProgress = createProgressCalculator(reconciliationData);
         const updateProceedButton = createProceedButtonUpdater(proceedToDesignerBtn, state);
@@ -234,7 +215,7 @@ export function setupReconciliationStep(state) {
         
         // Batch processing functions
         const performBatchAutoAcceptance = createBatchAutoAcceptanceProcessor({
-            extractPropertyValues,
+            extractPropertyValueDetails,
             markCellAsReconciled: cellMarkers.markCellAsReconciled,
             storeAllMatches,
             storeEmptyMatches,
@@ -247,7 +228,7 @@ export function setupReconciliationStep(state) {
         });
         
         const reconcileColumn = createColumnReconciliationProcessor({
-            extractPropertyValues,
+            extractPropertyValueDetails,
             markCellAsReconciled: cellMarkers.markCellAsReconciled,
             storeAllMatches,
             storeEmptyMatches,
@@ -277,7 +258,6 @@ export function setupReconciliationStep(state) {
         
         const openReconciliationModal = createOpenReconciliationModalFactory({
             modalUI,
-            performAutomaticReconciliation,
             setupDynamicDatePrecision,
             setupAutoAdvanceToggle: () => setupAutoAdvanceToggle(),
             createReconciliationModalContent,
@@ -300,12 +280,6 @@ export function setupReconciliationStep(state) {
         const createPropertyCell = createPropertyCellFactory(openReconciliationModal);
         const createManualPropertyCell = createManualPropertyCellFactory(openReconciliationModal);
         
-        // Update cross-references
-        performAutomaticReconciliation.storeAllMatches = storeAllMatches;
-        performAutomaticReconciliation.storeEmptyMatches = storeEmptyMatches;
-        performAutomaticReconciliation.markCellAsReconciled = cellMarkers.markCellAsReconciled;
-        performAutomaticReconciliation.reconcileNextUnprocessedCell = reconcileNextUnprocessedCell;
-        
         return {
             // Data processing
             loadMockDataForTesting,
@@ -325,9 +299,6 @@ export function setupReconciliationStep(state) {
             markCellAsNoItem: cellMarkers.markCellAsNoItem,
             markCellAsString: cellMarkers.markCellAsString,
             markCellAsPending: cellMarkers.markCellAsPending,
-            
-            // Entity matching
-            performAutomaticReconciliation,
             
             // Batch processing
             performBatchAutoAcceptance,

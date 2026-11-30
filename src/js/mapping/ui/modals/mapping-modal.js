@@ -9,7 +9,7 @@ import { createElement } from '../../../ui/components.js';
 import { setupPropertySearch, extractEntitySchemaProperties, setupEntitySchemaPropertySelection } from '../../core/property-searcher.js';
 import { renderValueTransformationUI } from '../../core/transformation-engine.js';
 import { moveKeyToCategory, mapKeyToProperty, moveToNextUnmappedKey } from '../mapping-lists.js';
-import { createMappingValueOptions, renderMappingSamples } from './mapping-preview.js';
+import { createSavedValueOverride, renderMappingSamples } from './mapping-preview.js';
 import { showMessage } from '../../../ui/components.js';
 import {
     buildObservedFieldProfile,
@@ -1908,7 +1908,7 @@ export function createMappingModalContent(keyData) {
     samplesSection.appendChild(samplesHeading);
     samplesSection.appendChild(samplesContent);
     const refreshSamples = () => renderMappingSamples(samplesContent, keyData, window.mappingStepState, selectedProperty());
-    const advancedOptions = createMappingValueOptions(keyData, refreshSamples);
+    const savedOverride = createSavedValueOverride(keyData, refreshSamples);
     const renderValueFamilyOptions = currentSegmentOptions => {
         keyData.segmentOptions = currentSegmentOptions;
         migrateSourceFilterToSegmentFamilies(keyData, currentSegmentOptions);
@@ -1990,12 +1990,11 @@ export function createMappingModalContent(keyData) {
         fieldProfileSummary.textContent = profileDescription.summary;
         const detailsByItem = getObservedValueDetails(items, keyData, window.mappingStepState);
         renderValueFamilyOptions(summarizeObservedSegments(detailsByItem));
-        advancedOptions.update(detailsByItem, selectedProperty());
         refreshSamples();
     };
 
     keyInfo.appendChild(valueSelectionSection);
-    keyInfo.appendChild(advancedOptions.section);
+    if (savedOverride) keyInfo.appendChild(savedOverride);
     refreshExtractionUI();
     window.updateMappingExtractionUI = refreshExtractionUI;
     window.refreshMappingSamples = refreshSamples;

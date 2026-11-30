@@ -6,6 +6,19 @@
 
 import { detectPropertyType, getInputFieldConfig, standardizeDateInput } from '../../utils/property-types.js';
 import { isDateValue, tryReconciliationApi, tryDirectWikidataSearch } from './entity-matcher.js';
+import { resolveItemCandidates } from '../../utils/identifier-resolver.js';
+import { isWebUrl } from '../../mapping/core/value-parts.js';
+
+async function findBatchMatches(job) {
+    const { itemLookup, value, propertyMetadata, property } = job;
+    const { matches: exactMatches } = await resolveItemCandidates(itemLookup);
+    if (exactMatches.length) return exactMatches;
+    if (isWebUrl(value)) return [];
+
+    let matches = await tryReconciliationApi(value, getResolvedPropertyObject(propertyMetadata) || property, []);
+    if (!matches?.length) matches = await tryDirectWikidataSearch(value);
+    return itemLookup ? matches?.map(match => ({ ...match, requiresReview: true })) : matches;
+}
 
 function getResolvedPropertyObject(propertyMetadata) {
     if (!propertyMetadata || typeof propertyMetadata !== 'object') {
@@ -134,7 +147,7 @@ function updateCellDisplayWithError(itemId, mappingId, valueIndex, errorInfo) {
  * Factory function that creates a processor capable of automatically accepting matches
  * that meet specified confidence thresholds, reducing manual review workload
  * @param {Object} dependencies - Dependency injection object containing required functions
- * @param {Function} dependencies.extractPropertyValues - Function to extract values from items
+ * @param {Function} dependencies.extractPropertyValueDetails - Function to extract values and lookup details from items
  * @param {Function} dependencies.markCellAsReconciled - Function to mark cells as reconciled
  * @param {Function} dependencies.storeAllMatches - Function to store reconciliation matches
  * @param {Function} dependencies.storeEmptyMatches - Function to store empty match results
@@ -142,7 +155,7 @@ function updateCellDisplayWithError(itemId, mappingId, valueIndex, errorInfo) {
  */
 export function createBatchAutoAcceptanceProcessor(dependencies) {
     const {
-        extractPropertyValues,
+        extractPropertyValueDetails,
         markCellAsReconciled,
         storeAllMatches,
         storeEmptyMatches,
@@ -165,17 +178,17 @@ export function createBatchAutoAcceptanceProcessor(dependencies) {
                 const keyName = typeof keyObj === 'string' ? keyObj : keyObj.key;
                 const mappingId = keyObj?.mappingId || keyName;
                 const propertyMetadata = keyObj?.property || keyObj || null;
-                // Pass the full keyObj and state to extractPropertyValues to apply transformations and handle @ field selection
-                const values = extractPropertyValues(item, keyObj, state);
+                const values = extractPropertyValueDetails(item, keyObj, state);
 
-                values.forEach((value, valueIndex) => {
+                values.forEach(({ value, itemLookup }, valueIndex) => {
                     batchJobs.push({
                         itemId,
                         property: keyName,
                         mappingId,  // NEW: Add mappingId to job
                         propertyMetadata,
                         valueIndex,
-                        value
+                        value,
+                        itemLookup
                     });
                 });
             });
@@ -190,7 +203,8 @@ export function createBatchAutoAcceptanceProcessor(dependencies) {
             const inputConfig = getInputFieldConfig(propertyType);
             
             // Handle dates immediately (no API call needed)
-            if (propertyType === 'time' || isDateValue(job.value)) {
+            if (propertyType === 'time' ||
+                (propertyType !== 'wikibase-item' && propertyType !== 'external-id' && isDateValue(job.value))) {
                 // Standardize the date and detect precision
                 const standardized = standardizeDateInput(job.value);
                 
@@ -246,23 +260,13 @@ export function createBatchAutoAcceptanceProcessor(dependencies) {
                 try {
                     updateCellQueueStatus(job.itemId, job.mappingId, job.valueIndex, 'queued');
                     
-                    // Try reconciliation API with enhanced error recovery
-                    let matches = await tryReconciliationApi(
-                        job.value,
-                        getResolvedPropertyObject(job.propertyMetadata) || job.property,
-                        []
-                    );
-                    
-                    // If no good matches from API, try direct search
-                    if (!matches || matches.length === 0) {
-                        matches = await tryDirectWikidataSearch(job.value);
-                    }
+                    const matches = await findBatchMatches(job);
                     
                     if (matches && matches.length > 0) {
                         const bestMatch = matches[0];
                         
                         // Auto-accept 100% confidence matches
-                        if (bestMatch.score >= 100) {
+                        if (bestMatch.score >= 100 && !bestMatch.requiresReview) {
                             return {
                                 ...job,
                                 autoAcceptResult: {
@@ -422,7 +426,7 @@ function updateButtonState(button, state) {
  */
 export function createColumnReconciliationProcessor(dependencies) {
     const {
-        extractPropertyValues,
+        extractPropertyValueDetails,
         markCellAsReconciled,
         storeAllMatches,
         storeEmptyMatches,
@@ -447,10 +451,9 @@ export function createColumnReconciliationProcessor(dependencies) {
             const columnJobs = [];
             data.forEach((item, index) => {
                 const itemId = `item-${index}`;
-                // Pass the full keyObj and state to extractPropertyValues to handle transformations and @ field selection
-                const values = extractPropertyValues(item, keyObj, state);
+                const values = extractPropertyValueDetails(item, keyObj, state);
 
-                values.forEach((value, valueIndex) => {
+                values.forEach(({ value, itemLookup }, valueIndex) => {
                     if (value && value.trim()) {
                         columnJobs.push({
                             itemId,
@@ -459,6 +462,7 @@ export function createColumnReconciliationProcessor(dependencies) {
                             propertyMetadata: keyObj?.property || keyObj || null,
                             valueIndex,
                             value,
+                            itemLookup,
                             keyObj
                         });
                     }
@@ -486,23 +490,13 @@ export function createColumnReconciliationProcessor(dependencies) {
                         // Set loading state
                         updateCellLoadingState(job.itemId, job.mappingId, job.valueIndex, true);
 
-                        // Try reconciliation API
-                        let matches = await tryReconciliationApi(
-                            job.value,
-                            getResolvedPropertyObject(job.propertyMetadata) || job.property,
-                            []
-                        );
-                        
-                        // If no good matches from API, try direct search
-                        if (!matches || matches.length === 0) {
-                            matches = await tryDirectWikidataSearch(job.value);
-                        }
+                        const matches = await findBatchMatches(job);
                         
                         if (matches && matches.length > 0) {
                             const bestMatch = matches[0];
                             
                             // Auto-accept 100% confidence matches
-                            if (bestMatch.score >= 100) {
+                            if (bestMatch.score >= 100 && !bestMatch.requiresReview) {
                                 const autoAcceptResult = {
                                     type: 'wikidata',
                                     id: bestMatch.id,

@@ -14,6 +14,7 @@ import { getOmekaFieldFriendlyName } from '../../mapping/core/data-analyzer.js';
 import { isExternalIdentifierProperty } from '../../utils/identifier-detection.js';
 import { searchWikidataItems as searchWikidataItemsByName } from '../../utils/wikidata-search.js';
 import { createReconciliationSourceLink } from './reconciliation-display.js';
+import { getComparableReconciliationValue } from '../core/reconciliation-data.js';
 import { 
     createReconciliationModalByType,
     initializeReconciliationModal,
@@ -564,23 +565,13 @@ function escapeHtml(text) {
     return div.innerHTML;
 }
 
-function normalizeComparableValue(value) {
-    if (value === null || value === undefined) {
-        return '';
-    }
-
-    return String(value).trim();
-}
-
 function countIdenticalValuesInMapping(currentState, context) {
     if (!currentState?.reconciliationData || !context?.itemId || !context?.mappingId) {
         return 0;
     }
 
-    const referenceValue = normalizeComparableValue(
-        currentState.reconciliationData?.[context.itemId]?.properties?.[context.mappingId]?.originalValues?.[context.valueIndex]
-        ?? context.originalValue
-    );
+    const referenceEntry = currentState.reconciliationData[context.itemId]?.properties?.[context.mappingId];
+    const referenceValue = getComparableReconciliationValue(referenceEntry, context.valueIndex, context.originalValue);
 
     if (!referenceValue) {
         return 0;
@@ -594,8 +585,8 @@ function countIdenticalValuesInMapping(currentState, context) {
             return;
         }
 
-        propData.originalValues.forEach(originalValue => {
-            if (normalizeComparableValue(originalValue) === referenceValue) {
+        propData.originalValues.forEach((_, index) => {
+            if (getComparableReconciliationValue(propData, index) === referenceValue) {
                 count++;
             }
         });
@@ -1059,7 +1050,6 @@ export function createReconciliationModalContentFactory(dependencies) {
 export function createOpenReconciliationModalFactory(dependencies) {
     const {
         modalUI,
-        performAutomaticReconciliation,
         setupDynamicDatePrecision,
         setupAutoAdvanceToggle,
         createReconciliationModalContent,
@@ -1108,7 +1098,10 @@ export function createOpenReconciliationModalFactory(dependencies) {
         const currentState = state.getState();
         const reconciliationData = currentState.reconciliationData || currentState.reconciliation?.data || {};
         const propertyEntry = reconciliationData[itemId]?.properties?.[mappingId];
-        const sourceUrl = propertyEntry?.originalValueDetails?.[valueIndex]?.sourceUrl;
+        const valueDetail = propertyEntry?.originalValueDetails?.[valueIndex];
+        const sourceUrl = valueDetail?.sourceUrl;
+        const itemLookup = valueDetail?.itemLookup;
+        window.currentModalContext.itemLookup = itemLookup;
 
         const existingCellData = propertyEntry?.reconciled?.[valueIndex];
         if (existingCellData) {
@@ -1149,6 +1142,7 @@ export function createOpenReconciliationModalFactory(dependencies) {
             dataType: dataType,
             modalType: dataType,
             existingMatches: existingMatches,
+            itemLookup,
             currentStatus: existingCellData?.status || 'pending',
             currentSelection: existingCellData?.selectedMatch || null,
             applyToIdenticalValues: false
@@ -1261,12 +1255,6 @@ export function createOpenReconciliationModalFactory(dependencies) {
             }, delay);
         });
 
-        // Start automatic reconciliation for Wikidata items
-        // Only if we don't already have existing matches from reconciliation API
-        // Note: dataType already declared above, reusing it
-        if (dataType === 'wikibase-item' && (!existingMatches || existingMatches.length === 0)) {
-            await performAutomaticReconciliation(value, property, itemId, valueIndex, mappingId);
-        }
     };
 }
 

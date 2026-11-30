@@ -142,7 +142,10 @@ function createValueFingerprint(valueDetails = []) {
         value: detail?.value ?? null,
         language: detail?.language ?? null,
         sourceKey: detail?.sourceKey ?? null,
-        segmentKey: detail?.segmentKey ?? null
+        segmentKey: detail?.segmentKey ?? null,
+        ...(detail?.itemLookup?.method === 'identifier' && {
+            identifier: [detail.itemLookup.propertyId, detail.itemLookup.identifierValue]
+        })
     })));
 }
 
@@ -257,6 +260,16 @@ export function calculateTotalReconciliableCells(data, mappedKeys) {
  */
 export function extractPropertyValues(item, keyOrKeyObj, state = null) {
     return extractPropertyValueDetails(item, keyOrKeyObj, state).map(detail => detail.value);
+}
+
+/** Compare authority-linked entries by their identifier when applying a choice to repeated values. */
+export function getComparableReconciliationValue(propertyEntry, index, fallbackValue) {
+    const lookup = propertyEntry?.originalValueDetails?.[index]?.itemLookup;
+    if (lookup?.method === 'identifier') {
+        return JSON.stringify(['identifier', lookup.propertyId, lookup.identifierValue]);
+    }
+    const value = String(propertyEntry?.originalValues?.[index] ?? fallbackValue ?? '').trim();
+    return value && JSON.stringify(['value', value]);
 }
 
 /**
@@ -410,7 +423,7 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
             return null;
         }
 
-        const targetValue = resolveWikidataTargetValue(preparedValue, resolvedValue, {
+        const targetValue = resolveWikidataTargetValue(resolvedValue, {
             key,
             propertyId: keyOrKeyObj.property?.id,
             propertyDatatype,
@@ -418,12 +431,13 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
         });
         if (!targetValue) return null;
 
-        const { itemMatch, value } = targetValue;
+        const { itemLookup, value } = targetValue;
+        const directItem = itemLookup?.method === 'direct';
 
         return {
             ...targetValue,
-            language: itemMatch ? null : resolvedValue.language ?? null,
-            matchedPart: itemMatch ? '@id' : resolvedValue.matchedPart ?? null,
+            language: directItem ? null : resolvedValue.language ?? null,
+            matchedPart: directItem ? '@id' : resolvedValue.matchedPart ?? null,
             resolvedMode: resolvedValue.resolvedMode ?? extractionMode ?? 'auto',
             sourceType: resolvedValue.sourceType ?? resolvedValue.valueSource ?? null,
             sourceKey: resolvedValue.sourceKey ?? resolvedValue.sourceType ?? resolvedValue.valueSource ?? null,
@@ -433,7 +447,9 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
             segmentLabel: resolvedValue.segmentLabel ?? null,
             segmentPreview: resolvedValue.segmentPreview ?? null,
             segmentKind: resolvedValue.segmentKind ?? null,
-            dedupeKey: itemMatch
+            dedupeKey: itemLookup?.method === 'identifier'
+                ? JSON.stringify([resolvedValue.sourceKey, itemLookup.propertyId, itemLookup.identifierValue])
+                : directItem
                 ? `${resolvedValue.sourceKey}::${value}`
                 : resolvedValue.dedupeKey ?? `${String(value).trim().toLowerCase()}::${resolvedValue.sourceKey ?? resolvedValue.sourceType ?? resolvedValue.valueSource ?? 'value'}`
         };
@@ -515,6 +531,7 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
                     return {
                         ...detail,
                         value,
+                        itemLookup: null,
                         wasTransformed: true,
                         reviewMessage: getUrlReviewMessage(value, propertyDatatype)
                     };
@@ -823,6 +840,25 @@ export function initializeReconciliationDataStructure(data, mappedKeys, state = 
  * @param {Object} [state] - Optional state object for applying transformations
  * @returns {Object} Merged reconciliation data with preserved existing work and new properties
  */
+function migrateLookupFingerprint(existingEntry, freshEntry) {
+    const previousDetails = existingEntry.originalValueDetails;
+    if (!Array.isArray(previousDetails) || previousDetails.length !== freshEntry.originalValueDetails.length) {
+        return existingEntry.valueFingerprint;
+    }
+
+    return createValueFingerprint(previousDetails.map((detail, index) => {
+        const fresh = freshEntry.originalValueDetails[index];
+        if (!detail || detail.itemLookup || fresh.itemLookup?.method !== 'identifier' || detail.originalUrl !== fresh.originalUrl) return detail;
+
+        const usedPreselectedQid = detail.itemMatch?.propertyId === fresh.itemLookup.propertyId && detail.itemMatch.id === detail.value;
+        return {
+            ...detail,
+            itemLookup: fresh.itemLookup,
+            ...(usedPreselectedQid && { value: fresh.value, language: fresh.language })
+        };
+    }));
+}
+
 export function mergeReconciliationData(existingReconciliationData, data, currentMappedKeys, state = null) {
     const mergedData = {};
 
@@ -841,7 +877,7 @@ export function mergeReconciliationData(existingReconciliationData, data, curren
             const canPreserveExistingEntry = existingEntry
                 && (
                     (existingEntry.mappingSignature === freshEntry.mappingSignature
-                        && existingEntry.valueFingerprint === freshEntry.valueFingerprint)
+                        && migrateLookupFingerprint(existingEntry, freshEntry) === freshEntry.valueFingerprint)
                     || (!existingEntry.mappingSignature
                         && JSON.stringify(existingEntry.originalValues || []) === JSON.stringify(freshEntry.originalValues || []))
                 )

@@ -52,7 +52,7 @@ Add one rule to `IDENTIFIER_PROPERTY_MAPPINGS` in `src/js/utils/identifier-detec
 
 The rule feeds identifier detection in Mapping, value extraction and source links in Reconciliation, and identifier formatting in Export. Reconciliation also uses the registered property to recognize external-ID mappings that lack datatype metadata. For URL patterns, match the expected host and path and avoid the global and sticky flags so capture groups remain available.
 
-Add a lookup in `src/js/utils/identifier-resolver.js` only when the tool also needs to find an existing Wikidata item from the ID. Test a representative Omeka value with both its original URL and the extracted ID.
+An exact Wikidata item lookup uses the rule's property by default. Set `lookupValues` when Wikidata stores equivalent spellings, such as ISBNs with different hyphenation. Set `scholarly: true` when an identifier can occur on scholarly publications so both Wikidata graphs are queried. Set `autoMap: false` when the detected value should offer item lookup without automatically mapping its Omeka field to the identifier property. Set `lookup: false` for a rule that only prepares values for external-ID mappings. Test a representative item mapping and an external-ID mapping in `tests/e2e/steps/reconciliation-identifiers.spec.js`.
 
 ## Issue Handling
 

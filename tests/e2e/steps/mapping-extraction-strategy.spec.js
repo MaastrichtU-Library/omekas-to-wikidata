@@ -3,8 +3,9 @@ import { test, expect } from '@playwright/test';
 import { OmekaToWikidataPage } from '../../helpers/page-objects.js';
 
 test.describe('Mapping source selection guidance @mapping', () => {
-  test('keeps entry filters separate from the advanced value choice', async ({ page }) => {
+  test('keeps entry filters and selects a reconciliation route automatically', async ({ page }) => {
     const app = new OmekaToWikidataPage(page);
+    await page.route('https://query.wikidata.org/sparql?**', route => route.fulfill({ json: { results: { bindings: [] } } }));
 
     await page.addInitScript(() => {
       localStorage.clear();
@@ -69,8 +70,8 @@ test.describe('Mapping source selection guidance @mapping', () => {
     await expect(page.getByText('Which entries to include', { exact: true })).toBeVisible();
     await expect(page.locator('.value-family-group__heading').filter({ hasText: 'Literal entries' })).toContainText('1 values across 1 items');
     await expect(page.locator('.value-family-group__heading').filter({ hasText: 'ValueSuggest / authority-linked entries' })).toContainText('1 values across 1 items');
-    await page.getByText('Advanced value options', { exact: true }).click();
-    await expect(page.getByLabel('Source value to use')).toHaveValue('auto');
+    await expect(page.getByLabel('Source value to use')).toHaveCount(0);
+    await expect(page.locator('.sample-value-detail').filter({ hasText: 'Author, Anne' })).toContainText('No exact match via VIAF ID (P214). Search by label.');
   });
 
   test('previews source and target values from the downloadable Omeka fixture', async ({ page }) => {
@@ -89,7 +90,7 @@ test.describe('Mapping source selection guidance @mapping', () => {
     await page.route('https://query.wikidata.org/sparql?**', route => {
       const query = new URL(route.request().url()).searchParams.get('query');
       const match = authorityMatches[query.match(/"(\d+)"/)?.[1]];
-      const bindings = match ? [{ item: { value: `http://www.wikidata.org/entity/${match}` } }] : [];
+      const bindings = match ? [{ item: { value: `http://www.wikidata.org/entity/${match}` }, itemLabel: { value: labels[match] } }] : [];
       return route.fulfill({ json: { results: { bindings } } });
     });
     await page.route('https://www.wikidata.org/w/api.php?**', route => {
@@ -128,17 +129,18 @@ test.describe('Mapping source selection guidance @mapping', () => {
     const prozorUrl = 'http://www.idref.fr/028017099/id';
     await expect(sample('Prozor, Maurice').getByRole('link', { name: prozorUrl })).toHaveAttribute('href', prozorUrl);
     await expect(modal.getByText('Choose a Wikidata property to see which value will be used.')).toBeVisible();
+    await expect(modal.locator('#property-search-input')).toHaveValue('contributor');
 
     await chooseProperty('P1817');
     await expect(output('Prozor, Maurice')).toHaveText('Moritz Prozor (Q1703019)');
-    await expect(sample('Prozor, Maurice')).toContainText('Matched via IdRef (P269)');
+    await expect(sample('Prozor, Maurice')).toContainText('Matched via IdRef ID (P269)');
     await expect(output('Douglas Adams')).toHaveText('Douglas Adams (Q42)');
     await expect(sample('Douglas Adams')).toContainText('Direct Wikidata link');
     await expect(output('Anne Author')).toHaveText('Anne Author');
     await expect(sample('Anne Author')).toContainText('Search by label');
-    await expect(output('Maurice Prozor via VIAF')).toHaveText('Maurice Prozor via VIAF');
-    await expect(sample('/032274432/id')).toContainText('Search by label');
-    await expect(sample('example.net/record/17')).toContainText('Search by URL');
+    await expect(output('Maurice Prozor via VIAF')).toHaveText('Moritz Prozor (Q1703019)');
+    await expect(sample('/032274432/id')).toContainText('No exact match via IdRef ID (P269). Search by label.');
+    await expect(sample('example.net/record/17')).toContainText('Manual search needed because this entry has no label');
 
     await chooseProperty('P269');
     await expect(output('Prozor, Maurice')).toHaveText('028017099');
@@ -154,18 +156,11 @@ test.describe('Mapping source selection guidance @mapping', () => {
     await expect(output('Claire Martin')).toHaveText('Claire Martin');
 
     await chooseProperty('P1817');
-    await modal.getByText('Advanced value options', { exact: true }).click();
-    const mode = modal.getByLabel('Source value to use');
-    await mode.selectOption('source_url');
-    await expect(output('Prozor, Maurice')).toHaveText(prozorUrl);
-    await expect(sampleValues.filter({ hasText: 'Claire Martin' })).toHaveCount(0);
-    await mode.selectOption('label_only');
-    await expect(output('Prozor, Maurice')).toHaveText('Prozor, Maurice (1848–1928)');
-    await expect(sampleValues.filter({ hasText: 'example.net/record/17' })).toHaveCount(0);
+    await expect(output('Prozor, Maurice')).toHaveText('Moritz Prozor (Q1703019)');
     await page.getByRole('button', { name: 'Confirm', exact: true }).click();
 
     await app.mapping.mappedKeys.locator('li').filter({ hasText: 'dcterms:contributor' }).first().click();
-    await expect(mode).toHaveValue('label_only');
+    await expect(output('Prozor, Maurice')).toHaveText('Moritz Prozor (Q1703019)');
     await app.modalCloseBtn.click();
     await app.enableTestMode();
     await app.navigateToStep(3);
@@ -178,9 +173,5 @@ test.describe('Mapping source selection guidance @mapping', () => {
     await expect(modal.locator('.sample-value-text').filter({ hasText: /^10\.1000\/182$/ })).toHaveCount(2);
     await expect(sample('WorldCat catalogue record')).toContainText('Source contains OCLC control number (P243)');
     await expect(output('WorldCat catalogue record')).toHaveText('https://maastrichtuniversity.on.worldcat.org/oclc/1453617041');
-    await modal.getByText('Advanced value options', { exact: true }).click();
-    await mode.selectOption('detected_identifier');
-    await expect(sampleValues).toHaveCount(1);
-    await expect(output('https://doi.org/10.1000/182')).toHaveText('10.1000/182');
   });
 });

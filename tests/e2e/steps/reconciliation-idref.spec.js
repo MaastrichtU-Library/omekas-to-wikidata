@@ -13,10 +13,10 @@ test('IdRef URLs resolve to Wikidata items and normalize to bare P269 values @re
 
   await page.route('https://query.wikidata.org/sparql?**', async route => {
     const query = new URL(route.request().url()).searchParams.get('query');
-    const id = query.match(/wdt:P269 "(\d{8}[\dX])"/)?.[1];
+    const id = query.includes('wdt:P269') ? query.match(/VALUES \?identifier \{ "(\d{8}[\dX])"/)?.[1] : undefined;
     lookupIds.push(id);
     const match = exactMatches[id];
-    const bindings = match ? [{ item: { value: `http://www.wikidata.org/entity/${match.id}` } }] : [];
+    const bindings = match ? [{ item: { value: `http://www.wikidata.org/entity/${match.id}` }, itemLabel: { value: match.label } }] : [];
     await route.fulfill({ json: { results: { bindings } } });
   });
   await page.route('https://wikidata.reconci.link/**', route => route.fulfill({ json: { q1: { result: [] } } }));
@@ -69,11 +69,13 @@ test('IdRef URLs resolve to Wikidata items and normalize to bare P269 values @re
   await app.enableTestMode();
   await app.navigateToStep(3);
 
-  const values = app.reconciliation.reconciliationTable.locator('.property-cell .value-text');
-  await expect(values.getByText('Strindberg, August (1849-1912)', { exact: true })).toBeVisible();
-  const authorValue = values.getByText('Q7724', { exact: true });
-  await expect(authorValue).toBeVisible();
-  await expect(values.getByText('Q61108982', { exact: true })).toBeVisible();
+  const table = app.reconciliation.reconciliationTable;
+  const values = table.locator('.property-cell .value-text');
+  await expect(values.getByText('Strindberg, August (1849-1912)', { exact: true })).toHaveCount(2);
+  const authorCell = table.locator('.property-value').filter({ has: page.getByRole('link', { name: 'https://idref.fr/027333779', exact: true }) });
+  const authorValue = authorCell.locator('.value-text');
+  await expect(authorValue).toHaveText('Strindberg, August (1849-1912)');
+  await expect(values.getByText('Prozor, Greta (1886-1978). Propriétaire précédent', { exact: true })).toBeVisible();
   await expect(values.getByText('165197641', { exact: true })).toBeVisible();
 
   const authorSourceUrl = 'https://idref.fr/027333779';
@@ -88,6 +90,7 @@ test('IdRef URLs resolve to Wikidata items and normalize to bare P269 values @re
   await authorValue.click();
   await expect(app.modalContent.getByRole('link', { name: authorSourceUrl, exact: true })).toHaveAttribute('href', authorSourceUrl);
   await expect(app.modalContent.locator('[data-match-id="Q7724"]')).toContainText('August Strindberg');
+  await expect(app.modalContent.getByLabel('Apply this choice', { exact: false })).toHaveCount(0);
   await app.modalCloseBtn.click();
 
   await values.getByText('028017099', { exact: true }).click();
@@ -95,7 +98,7 @@ test('IdRef URLs resolve to Wikidata items and normalize to bare P269 values @re
   await page.locator('#confirm-btn').click();
   await expect(app.modalContainer).toBeHidden();
 
-  await values.getByText('Q1703019', { exact: true }).click();
+  await values.getByText('Prozor, Maurice (1848-1928). Destinataire de lettres', { exact: true }).click();
   const match = page.locator('[data-match-id="Q1703019"]');
   await expect(match).toContainText('Moritz Prozor');
   await match.click();
@@ -112,5 +115,5 @@ test('IdRef URLs resolve to Wikidata items and normalize to bare P269 values @re
   const prozorSourceUrl = 'http://www.idref.fr/028017099/id';
   const addresseeRow = app.reconciliation.reconciliationTable.getByRole('row').filter({ has: page.getByRole('link', { name: 'P1817', exact: true }) });
   await expect(addresseeRow.getByRole('link', { name: prozorSourceUrl, exact: true })).toHaveAttribute('href', prozorSourceUrl);
-  expect([...new Set(lookupIds)].sort()).toEqual(['027333779', '028017099', '032274432', '165197641']);
+  expect([...new Set(lookupIds)].sort()).toEqual(['027333779', '028017099']);
 });

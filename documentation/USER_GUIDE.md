@@ -62,9 +62,9 @@ The entry groups are listed in this order:
 3. ValueSuggest / authority-linked entries
 4. Direct Wikidata-linked entries
 
-**Source and mapping preview** shows examples from up to five Omeka items. It keeps the original label and clickable URL visible and shows the value the selected Wikidata property will use. Item-valued targets show a known Wikidata item or the input for search. A matching external-ID target shows the bare ID. URL targets use the full URL, including one stored as text. Text targets use readable labels or literal text when available. Samples flag missing URLs and recognized IDs that belong to a different property for review.
+**Source and mapping preview** shows examples from up to five Omeka items. It keeps the original label and clickable URL visible. For item-valued targets, it shows whether the entry uses a direct Wikidata link, an exact identifier lookup, or a search by label or text. Any exact candidates appear with their QIDs so you can verify them before choosing in Reconciliation. A failed lookup uses the label or text when available. An entry with only a URL and no candidate needs manual search.
 
-Use **Advanced value options** to request a label, source URL, or detected identifier explicitly. Entries lacking the selected part are skipped. The preview updates with the selection and shows the value that Reconciliation will review.
+A matching external-ID target shows the bare ID. URL targets use the full URL, including one stored as text. Text targets use readable labels or literal text when available. Samples flag missing URLs and identifiers that belong to a different property. A saved mapping with an explicit value selection offers **Use automatic mapping** to reset it.
 
 To try the preview, paste the [mapping value variations](../src/assets/test-data/mapping-value-variations.json) into **Input → Enter JSON manually**. In Mapping, try `dcterms:contributor` with **addressee (P1817)**, **IdRef ID (P269)**, **described at URL (P973)**, or **title (P1476)**. Try `dcterms:identifier` with **DOI (P356)** to compare a DOI URL, a bare DOI, and a mismatched WorldCat URL.
 
@@ -80,9 +80,9 @@ Each value shows a source badge, for example `Literal`, `ValueSuggest: VIAF`, or
 
 ### Reviewing entity matches
 
-- Click a suggested result to select it.
+- Click a suggested result to select it. Exact identifier matches and direct QIDs stay open for review when you reconcile a field in bulk.
 - Click a QID to open that item in Wikidata for verification.
-- Recognized identifier URLs, including IdRef, VIAF, and WorldCat OCLC, stay clickable below the reconciliation value and in the review dialog. Use them to verify the original record while reviewing an extracted ID or a Wikidata match.
+- Source URLs stay clickable below the reconciliation value and in the review dialog. Use them to verify the original record while reviewing an extracted ID or a Wikidata match.
 - Press `1` to `9` to select the matching visible result by its number.
 - Press `I` to skip the current value.
 - Use **Apply this choice to identical values in this row** when the same value occurs repeatedly in the mapped field.

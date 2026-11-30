@@ -8124,7 +8124,6 @@ a.match-qid-inline:focus-visible {
 }
 
 .sample-original-url,
-.sample-original-id,
 .sample-mapping-method {
     color: #435b73;
     font-size: 0.78rem;
@@ -8158,14 +8157,16 @@ a.match-qid-inline:focus-visible {
     margin-top: 0.85rem;
 }
 
-.mapping-value-options > summary {
-    cursor: pointer;
-    font-weight: 600;
+.sample-item-candidate {
+    display: block;
 }
 
-.mapping-value-options > label {
-    display: grid;
-    gap: 0.3rem;
-    margin: 0.65rem 0 0.35rem;
+.sample-value-text:empty {
+    display: none;
+}
+
+.item-match-route {
+    margin-bottom: 0.45rem;
+    color: #435b73;
     font-size: 0.85rem;
 }

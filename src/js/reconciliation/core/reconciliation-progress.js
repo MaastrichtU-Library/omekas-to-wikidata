@@ -4,6 +4,8 @@
  * @module reconciliation/core/reconciliation-progress
  */
 
+import { getComparableReconciliationValue } from './reconciliation-data.js';
+
 /**
  * Calculate current reconciliation progress from reconciliation data
  */
@@ -143,14 +145,6 @@ export function createCellMarkers(reconciliationData, state, updateCellDisplay, 
         return JSON.parse(JSON.stringify(payload));
     }
 
-    function normalizeComparableValue(value) {
-        if (value === null || value === undefined) {
-            return '';
-        }
-
-        return String(value).trim();
-    }
-
     function calculateProgressSnapshot() {
         let total = 0;
         let completed = 0;
@@ -192,9 +186,8 @@ export function createCellMarkers(reconciliationData, state, updateCellDisplay, 
     }
 
     function getMatchingCells(cellInfo) {
-        const normalizedValue = normalizeComparableValue(
-            reconciliationData[cellInfo.itemId]?.properties?.[cellInfo.mappingId]?.originalValues?.[cellInfo.valueIndex] ?? cellInfo.value
-        );
+        const referenceEntry = reconciliationData[cellInfo.itemId]?.properties?.[cellInfo.mappingId];
+        const normalizedValue = getComparableReconciliationValue(referenceEntry, cellInfo.valueIndex, cellInfo.value);
 
         if (!cellInfo.applyToIdenticalValues || !normalizedValue) {
             return [cellInfo];
@@ -209,7 +202,7 @@ export function createCellMarkers(reconciliationData, state, updateCellDisplay, 
             }
 
             propData.originalValues.forEach((originalValue, valueIndex) => {
-                if (normalizeComparableValue(originalValue) !== normalizedValue) {
+                if (getComparableReconciliationValue(propData, valueIndex) !== normalizedValue) {
                     return;
                 }
 

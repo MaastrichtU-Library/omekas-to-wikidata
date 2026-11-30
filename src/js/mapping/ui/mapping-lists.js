@@ -16,7 +16,6 @@ import {
 } from '../core/data-analyzer.js';
 import { getCompletePropertyData } from '../../api/wikidata.js';
 import { createIdentifierMapping } from '../../utils/identifier-detection.js';
-import { processItemsForValueIdentifiers } from '../../utils/value-processor.js';
 
 // Get DOM elements that are used across functions
 const nonLinkedKeysList = document.getElementById('non-linked-keys');
@@ -254,21 +253,13 @@ export async function populateLists(state) {
         }
     }
 
-    // Process value-level identifiers in the fetched data
-    const processedData = await processItemsForValueIdentifiers(currentState.fetchedData);
-
-    // Update state with processed data (maintains original fetchedData reference)
-    if (processedData !== currentState.fetchedData) {
-        state.updateState('fetchedData', processedData);
-    }
-
     // Analyze all keys from the complete dataset (respect ordering mode)
     const analysisOptions = { sortMode };
     if (sortMode === 'template') {
         analysisOptions.resourceTemplates = currentState.resourceTemplates;
         analysisOptions.selectedTemplateIds = currentState.selectedTemplates;
     }
-    const keyAnalysis = await extractAndAnalyzeKeys(processedData, analysisOptions);
+    const keyAnalysis = await extractAndAnalyzeKeys(currentState.fetchedData, analysisOptions);
     const keyAnalysisByKey = new Map(keyAnalysis.map(entry => [entry.key, entry]));
 
     // Build a stable order index map based on analyzer output
@@ -351,7 +342,7 @@ export async function populateLists(state) {
             const mappingPromises = identifierFields.map(async (keyObj) => {
                 // Add identifiers without a known property ID to non-linked keys
                 // These include Wikidata entities and ISO language codes that need manual mapping
-                if (keyObj.identifierInfo.propertyId === null) {
+                if (keyObj.identifierInfo.propertyId === null || keyObj.identifierInfo.autoMap === false) {
                     console.info(
                         `Adding identifier field '${keyObj.key}' to non-linked keys: ` +
                         `Detected as ${keyObj.identifierInfo.type} (${keyObj.identifierInfo.label}) ` +
