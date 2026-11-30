@@ -10,6 +10,7 @@
 | Handle workflow navigation | `navigation.js` |
 | Import Omeka S data | `steps/input.js` |
 | Map fields to Wikidata properties | `steps/mapping.js`, `mapping/` |
+| Preview original Omeka values and target-specific extraction | `mapping/core/value-parts.js`, `mapping/core/target-value.js`, `mapping/ui/modals/mapping-preview.js` |
 | Search Wikidata properties | `mapping/core/property-searcher.js` |
 | Transform field values | `transformations.js` |
 | Reconcile entities with Wikidata | `steps/reconciliation.js`, `reconciliation/` |
@@ -98,14 +99,23 @@ The application follows a **modular, event-driven architecture**:
 - Key exports: `extractAndAnalyzeKeys()`, `extractAvailableFields()`, `extractSampleValue()`, `getOmekaFieldFriendlyName()`, `resolveOmekaValue()`
 - Features: Supports template-order and frequency-order field sorting, preserves per-object field groups for mixed JSON value arrays, builds field datatype profiles from resource templates plus observed values, and carries Omeka template display labels into Mapping/Reconciliation
 
+**value-parts.js**
+- Purpose: Read original labels, literals, and links from Omeka values and recognize usable web URLs.
+- Key exports: `getValueCandidates()`, `getSourceUrl()`, `isWebUrl()`
+
 **value-resolution.js**
-- Purpose: Shared Omeka value profiling and extraction strategy logic
+- Purpose: Shared Omeka value profiling and extraction based on the Wikidata target datatype or saved override.
 - Key exports: `buildObservedFieldProfile()`, `resolveOmekaValue()`, `summarizeValueSourcesForField()`, `getDefaultExtractionMode()`, `getExtractionModeDescription()`, `describeFieldProfile()`, `getValueSourceMetadata()`, `getOrderedValueSourceTypes()`
 - Features: Defines extraction modes for backward compatibility, keeps source-group ordering stable (`literal -> URL -> authority -> Wikidata`), adds dataset-level source counts per field plus source counts derived from already filtered resolved values, derives generic observed segment families (`segmentKey`, `segmentLabel`, `segmentPreview`) from Omeka value shapes, normalizes source provenance labels for literals/Wikidata/value-suggest authorities, and uses source-type-aware automatic resolution for Mapping previews and Reconciliation
 
 **property-searcher.js**
 - Purpose: Search and suggest Wikidata properties
+- Features: Refreshes the mapping preview when datatype information arrives, with stale selections ignored.
 - Key exports: `searchWikidataProperties()`, `getAutoSuggestions()`, `selectProperty()`
+
+**target-value.js**
+- Purpose: Prepare the effective Wikidata value, retain the original Omeka parts, identify exact item matches, and flag values that need review.
+- Key exports: `resolveWikidataTargetValue()`, `getUrlReviewMessage()`
 
 **constraint-validator.js**
 - Purpose: Validate and display property constraints
@@ -142,6 +152,7 @@ The application follows a **modular, event-driven architecture**:
 #### Modals (`mapping/ui/modals/`)
 - `mapping-modal.js` - Main mapping configuration modal
 - `mapping-modal.js` - Main mapping configuration modal with guided Label/Instance of/Description/Aliases flows, lazy Omeka resource-class lookups plus manual-text `Instance of`, a wider three-column standard mapping layout, observed segment-family filters above contextual source-group filters, and sample previews that use the same extraction/transformation/provenance pipeline as Reconciliation with badge rows separated from value rows
+- `mapping-preview.js` - Renders original labels, source links and target-specific sample results. Offers advanced value choices and loads Wikidata labels for known item IDs.
 - `add-property-modal.js` - Add manual properties
 - `manual-property-modal.js` - Configure manual property values
 - `json-modal.js` - Import/export JSON configurations
@@ -284,6 +295,7 @@ The application follows a **modular, event-driven architecture**:
 - Purpose: Detect known identifiers in Omeka values and resolve supported authority identifiers through Wikidata statements.
 - Key exports: `detectIdentifier()`, `detectValueIdentifier()`, `isExternalIdentifierProperty()`, `resolveIdentifierToWikidata()`
 - `IDENTIFIER_PROPERTY_MAPPINGS` is the shared registry for new parser rules, optional normalization, and external-ID datatype inference. See [Adding an Identifier Parser](../documentation/DEVELOPER_GUIDE.md#adding-an-identifier-parser).
+- Automatically mapped identifier fields use the same target-driven extraction as manually mapped fields.
 - IdRef support: Recognizes IdRef record and RDF resource URLs, preserves leading zeros, and resolves the ID through P269 when the lookup returns exactly one item.
 
 ### **utils/property-types.js**

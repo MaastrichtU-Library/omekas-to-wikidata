@@ -6,14 +6,9 @@
 
 import { getMockItemsData, getMockMappingData } from '../../data/mock-data.js';
 import { applyTransformationChain } from '../../transformations.js';
-import { detectIdentifier, IDENTIFIER_PROPERTY_MAPPINGS, isExternalIdentifierProperty } from '../../utils/identifier-detection.js';
+import { isExternalIdentifierProperty } from '../../utils/identifier-detection.js';
 import { resolveOmekaValue, buildIncludedSegmentsSignature } from '../../mapping/core/data-analyzer.js';
-
-function detectIdentifierUrl(value, fieldKey) {
-    return typeof value === 'string' && /^https?:\/\/\S+$/i.test(value)
-        ? detectIdentifier(value, fieldKey)
-        : null;
-}
+import { getUrlReviewMessage, resolveWikidataTargetValue } from '../../mapping/core/target-value.js';
 
 function getResourceClassUri(rawValue, fallbackUri = null) {
     if (typeof rawValue === 'string' && /^https?:\/\//i.test(rawValue)) {
@@ -391,18 +386,6 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
         }));
     }
     
-    const normalizeExternalIdentifier = (rawValue) => {
-        if (rawValue === null || rawValue === undefined) {
-            return rawValue;
-        }
-
-        const detectedIdentifier = detectIdentifier(rawValue, key);
-        if (detectedIdentifier?.type === 'idref' && keyOrKeyObj.property?.id !== detectedIdentifier.propertyId) {
-            return rawValue;
-        }
-        return detectedIdentifier?.identifierValue || rawValue;
-    };
-
     const prepareRawValue = (rawValue) => {
         if (key === 'o:resource_class') {
             return hydrateResourceClassValue(rawValue, keyOrKeyObj, state);
@@ -427,31 +410,30 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
             return null;
         }
 
-        const linkedUrl = preparedValue?.['@id'];
-        const linkedIdentifier = detectIdentifierUrl(linkedUrl, key);
-        const sourceIdentifier = linkedIdentifier ?? detectIdentifierUrl(resolvedValue.value, key);
-        const matchedQid = preparedValue?.identifier_matched_to_wikidata_item;
-        const useIdRefMatch = propertyDatatype === 'wikibase-item'
-            && !selectedAtField && (!extractionMode || extractionMode === 'auto')
-            && typeof linkedUrl === 'string' && IDENTIFIER_PROPERTY_MAPPINGS.idref.pattern.test(linkedUrl)
-            && /^Q[1-9]\d*$/.test(matchedQid);
-        const value = useIdRefMatch ? matchedQid : resolvedValue.value;
+        const targetValue = resolveWikidataTargetValue(preparedValue, resolvedValue, {
+            key,
+            propertyId: keyOrKeyObj.property?.id,
+            propertyDatatype,
+            automatic: !selectedAtField && (!extractionMode || extractionMode === 'auto')
+        });
+        if (!targetValue) return null;
+
+        const { itemMatch, value } = targetValue;
 
         return {
-            value,
-            language: useIdRefMatch ? null : resolvedValue.language ?? null,
-            matchedPart: useIdRefMatch ? '@id' : resolvedValue.matchedPart ?? null,
+            ...targetValue,
+            language: itemMatch ? null : resolvedValue.language ?? null,
+            matchedPart: itemMatch ? '@id' : resolvedValue.matchedPart ?? null,
             resolvedMode: resolvedValue.resolvedMode ?? extractionMode ?? 'auto',
             sourceType: resolvedValue.sourceType ?? resolvedValue.valueSource ?? null,
             sourceKey: resolvedValue.sourceKey ?? resolvedValue.sourceType ?? resolvedValue.valueSource ?? null,
             sourceLabel: resolvedValue.sourceLabel ?? null,
             sourceDetail: resolvedValue.sourceDetail ?? null,
-            sourceUrl: sourceIdentifier?.originalValue ?? null,
             segmentKey: resolvedValue.segmentKey ?? null,
             segmentLabel: resolvedValue.segmentLabel ?? null,
             segmentPreview: resolvedValue.segmentPreview ?? null,
             segmentKind: resolvedValue.segmentKind ?? null,
-            dedupeKey: useIdRefMatch
+            dedupeKey: itemMatch
                 ? `${resolvedValue.sourceKey}::${value}`
                 : resolvedValue.dedupeKey ?? `${String(value).trim().toLowerCase()}::${resolvedValue.sourceKey ?? resolvedValue.sourceType ?? resolvedValue.valueSource ?? 'value'}`
         };
@@ -494,13 +476,6 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
         }
     }
 
-    if (propertyDatatype === 'external-id') {
-        extractedDetails = extractedDetails.map(detail => ({
-            ...detail,
-            value: normalizeExternalIdentifier(detail.value)
-        }));
-    }
-
     const seenDedupeKeys = new Set();
     extractedDetails = extractedDetails.filter(detail => {
         const dedupeKey = detail.dedupeKey || `${String(detail.value).trim().toLowerCase()}::${detail.sourceKey || detail.sourceType || 'value'}`;
@@ -534,10 +509,14 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
                 // Apply transformations to each extracted value
                 extractedDetails = extractedDetails.map(detail => {
                     const transformationResult = applyTransformationChain(detail.value, transformationBlocks);
-                    // Get the final transformed value
+                    const value = transformationResult[transformationResult.length - 1]?.value || detail.value;
+                    if (value === detail.value) return detail;
+
                     return {
                         ...detail,
-                        value: transformationResult[transformationResult.length - 1]?.value || detail.value
+                        value,
+                        wasTransformed: true,
+                        reviewMessage: getUrlReviewMessage(value, propertyDatatype)
                     };
                 });
             }

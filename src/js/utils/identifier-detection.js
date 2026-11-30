@@ -408,32 +408,6 @@ export async function createIdentifierMapping(fieldKey, detection, sampleValue) 
     // Analyze available fields in the sample value for value transformation
     const availableFields = extractAvailableFields(sampleValue);
     
-    // Determine the best default field using the same logic as manual mappings
-    // Priority: @id > @value > other @ fields > first available (but ignore @type)
-    let selectedAtField = null;
-    let selectedObjectIndex = null;
-    
-    if (availableFields.length > 1) {
-        // Find the most logical default field
-        let defaultField = availableFields.find(field => field.key === '@id');
-        if (!defaultField) {
-            defaultField = availableFields.find(field => field.key === '@value');
-        }
-        if (!defaultField) {
-            // Look for other @ fields, but exclude @type
-            defaultField = availableFields.find(field => 
-                field.key.startsWith('@') && field.key !== '@type'
-            );
-        }
-        if (!defaultField) {
-            // Fall back to first non-@type field
-            defaultField = availableFields.find(field => field.key !== '@type') || availableFields[0];
-        }
-        
-        selectedAtField = defaultField?.key || null;
-        selectedObjectIndex = Array.isArray(sampleValue) ? 0 : null;
-    }
-    
     // Fetch property information and constraints via API
     let propertyInfo = null;
     let constraints = null;
@@ -493,8 +467,6 @@ export async function createIdentifierMapping(fieldKey, detection, sampleValue) 
         identifierType: detection.type,
         displayName: `${fieldKey} (${truncatedValue || detection.identifierValue})`,
         sampleValue: sampleValue,  // Store sample value for field analysis
-        selectedAtField: selectedAtField,  // Store selected field for value extraction
-        selectedObjectIndex: selectedObjectIndex,
         extractionMode: 'auto',
         availableFields: availableFields  // Store available fields for UI
     };

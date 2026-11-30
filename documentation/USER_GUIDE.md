@@ -53,16 +53,20 @@ The field list shows the Omeka template label prominently and the technical prop
 
 One Omeka field can contain more than one kind of value. For example, an author field may contain literal text, a VIAF-backed value, and a Wikidata-backed value; a `sameAs` field may contain links from several services.
 
-Use **Observed segments in this field** first. A segment is a reusable family of values, such as literal entries, one authority family, or URLs from a particular domain. This lets the same Omeka field be mapped more than once when different families should go to different Wikidata properties.
+Use **Which entries to include** to filter the field by source, such as plain text, a particular authority, or URLs from a domain. Each choice includes complete Omeka entries with their available labels and links. Map the field again when another group belongs in a different Wikidata property.
 
-When a selected segment still contains several source kinds, **Value sources to include** appears as a secondary filter. The order is:
+The entry groups are listed in this order:
 
 1. Literal entries
 2. Standalone URL entries
 3. ValueSuggest / authority-linked entries
 4. Direct Wikidata-linked entries
 
-The sample column is the source of truth for this choice. It shows up to five extracted values, their source badges, and active transformations. Change segment or source selections until these samples represent what you want to review in Reconciliation.
+**Source and mapping preview** shows examples from up to five Omeka items. It keeps the original label and clickable URL visible and shows the value the selected Wikidata property will use. Item-valued targets show a known Wikidata item or the input for search. A matching external-ID target shows the bare ID. URL targets use the full URL, including one stored as text. Text targets use readable labels or literal text when available. Samples flag missing URLs and recognized IDs that belong to a different property for review.
+
+Use **Advanced value options** to request a label, source URL, or detected identifier explicitly. Entries lacking the selected part are skipped. The preview updates with the selection and shows the value that Reconciliation will review.
+
+To try the preview, paste the [mapping value variations](../src/assets/test-data/mapping-value-variations.json) into **Input → Enter JSON manually**. In Mapping, try `dcterms:contributor` with **addressee (P1817)**, **IdRef ID (P269)**, **described at URL (P973)**, or **title (P1476)**. Try `dcterms:identifier` with **DOI (P356)** to compare a DOI URL, a bare DOI, and a mismatched WorldCat URL.
 
 ### Transformations
 

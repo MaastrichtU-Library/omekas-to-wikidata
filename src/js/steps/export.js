@@ -326,13 +326,13 @@ export function setupExportStep(state) {
         return statement;
     }
 
-    function normalizeExternalIdentifierValue(rawValue) {
+    function normalizeExternalIdentifierValue(rawValue, propertyId) {
         if (rawValue === null || rawValue === undefined) {
             return rawValue;
         }
 
         const detectedIdentifier = detectIdentifier(rawValue, 'export');
-        if (detectedIdentifier?.identifierValue) {
+        if (detectedIdentifier?.identifierValue && detectedIdentifier.propertyId === propertyId) {
             return detectedIdentifier.identifierValue;
         }
 
@@ -605,14 +605,14 @@ export function setupExportStep(state) {
                                             value = `${languageCode}:"${escapedValue}"`;
                                         }
                                     } else if (match.datatype === 'external-id') {
-                                        value = escapeQuickStatementsString(normalizeExternalIdentifierValue(match.value));
+                                        value = escapeQuickStatementsString(normalizeExternalIdentifierValue(match.value, originalPropertyId));
                                     } else {
                                         value = escapeQuickStatementsString(match.value);
                                     }
                                 } else if (match.type === 'string') {
                                     // Handle string type reconciliation (from "Accept as String" option)
                                     if (propertyMetadata?.datatype === 'external-id') {
-                                        value = escapeQuickStatementsString(normalizeExternalIdentifierValue(match.value));
+                                        value = escapeQuickStatementsString(normalizeExternalIdentifierValue(match.value, originalPropertyId));
                                     } else {
                                         value = escapeQuickStatementsString(match.value);
                                     }

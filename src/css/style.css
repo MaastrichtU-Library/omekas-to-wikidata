@@ -8108,3 +8108,64 @@ a.match-qid-inline:focus-visible {
     min-width: 0;
     overflow-wrap: anywhere;
 }
+
+.sample-value-detail + .sample-value-detail {
+    margin-top: 0.4rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid #d8e2ee;
+}
+
+.sample-original-value,
+.sample-mapping-output {
+    display: grid;
+    gap: 0.18rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.sample-original-url,
+.sample-original-id,
+.sample-mapping-method {
+    color: #435b73;
+    font-size: 0.78rem;
+}
+
+.sample-original-url a,
+.sample-mapping-output a {
+    color: #174f86;
+    text-decoration: underline;
+}
+
+.sample-mapping-output {
+    padding: 0.45rem 0.55rem;
+    border-left: 2px solid #9bb7d5;
+    border-radius: 0 4px 4px 0;
+    background: #fff;
+    color: #243b53;
+}
+
+.sample-mapping-caption {
+    color: #435b73;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.sample-mapping-method--warning {
+    color: #835114;
+}
+
+.mapping-value-options {
+    margin-top: 0.85rem;
+}
+
+.mapping-value-options > summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.mapping-value-options > label {
+    display: grid;
+    gap: 0.3rem;
+    margin: 0.65rem 0 0.35rem;
+    font-size: 0.85rem;
+}

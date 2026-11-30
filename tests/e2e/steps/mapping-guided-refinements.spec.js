@@ -415,49 +415,39 @@ test.describe('Guided mapping refinements @mapping-guided-refinements', () => {
     const modal = page.locator('.modal.mapping-modal-wide');
     await expect(modal).toBeVisible();
     await expect(modal.locator('.mapping-modal-content.three-column-layout')).toBeVisible();
-    await expect(modal.locator('.extraction-mode-select')).toHaveCount(0);
+    await expect(modal.locator('.extraction-mode-select')).toBeHidden();
     await expect(modal.locator('#at-field-select-dcterms_creator')).toHaveCount(0);
 
-    const sourceLabels = await modal.locator('.value-source-section .value-source-option span').allTextContents();
+    const sourceGroups = modal.locator('.value-family-group');
+    const sourceLabels = await modal.locator('.value-family-group__heading').allTextContents();
     expect(sourceLabels).toEqual([
-      'Literal entries',
-      'Standalone URL entries',
-      'ValueSuggest / authority-linked entries',
-      'Direct Wikidata-linked entries'
+      'Literal entries (1 values across 1 items)',
+      'Standalone URL entries (1 values across 1 items)',
+      'ValueSuggest / authority-linked entries (1 values across 1 items)',
+      'Direct Wikidata-linked entries (1 values across 1 items)'
     ]);
-
-    await expect(modal.locator('.value-source-option').filter({ hasText: 'Literal entries' })).toContainText('1 values across 1 items');
-    await expect(modal.locator('.value-source-option').filter({ hasText: 'Standalone URL entries' })).toContainText('1 values across 1 items');
-    await expect(modal.locator('.value-source-option').filter({ hasText: 'ValueSuggest / authority-linked entries' })).toContainText('1 values across 1 items');
-    await expect(modal.locator('.value-source-option').filter({ hasText: 'Direct Wikidata-linked entries' })).toContainText('1 values across 1 items');
 
     await expect(modal.locator('.samples-content')).toContainText('Literal creator');
     await expect(modal.locator('.samples-content')).toContainText('Authority creator');
     await expect(modal.locator('.samples-content')).toContainText('Douglas Adams');
 
-    await modal.locator('.value-source-option').filter({ hasText: 'Literal entries' }).locator('input').uncheck();
+    await sourceGroups.nth(0).getByRole('checkbox').uncheck();
     await expect(modal.locator('.samples-content')).not.toContainText('Literal creator');
     await expect(modal.locator('.samples-content')).toContainText('Authority creator');
     await expect(modal.locator('.samples-content')).toContainText('Douglas Adams');
 
-    await modal.locator('.value-source-option').filter({ hasText: 'Direct Wikidata-linked entries' }).locator('input').uncheck();
+    await sourceGroups.nth(3).getByRole('checkbox').uncheck();
     await expect(modal.locator('.samples-content')).not.toContainText('Douglas Adams');
-    await modal.locator('.segment-family-option').filter({ hasText: 'Direct Wikidata-linked values' }).locator('input').uncheck();
-    await modal.locator('.segment-family-option').filter({ hasText: 'Direct Wikidata-linked values' }).locator('input').check();
-    await expect(modal.locator('.value-source-option').filter({ hasText: 'Direct Wikidata-linked entries' }).locator('input')).toBeChecked();
+    await sourceGroups.nth(3).getByRole('checkbox').check();
     await expect(modal.locator('.samples-content')).toContainText('Douglas Adams');
 
-    await modal.locator('.segment-family-option').filter({ hasText: 'VIAF' }).locator('input').check();
-    await modal.locator('.segment-family-option').filter({ hasText: 'Literal text values' }).locator('input').uncheck();
-    await modal.locator('.segment-family-option').filter({ hasText: 'example.org URLs' }).locator('input').uncheck();
-    await modal.locator('.segment-family-option').filter({ hasText: 'Direct Wikidata-linked values' }).locator('input').uncheck();
-
-    await expect(modal.locator('.value-source-section')).toBeHidden();
+    await sourceGroups.nth(1).getByRole('checkbox').uncheck();
+    await sourceGroups.nth(3).getByRole('checkbox').uncheck();
     await expect(modal.locator('.samples-content')).toContainText('Authority creator');
     await expect(modal.locator('.samples-content')).not.toContainText('Douglas Adams');
   });
 
-  test('standard mapping modal shows observed segment families above source groups and uses the wider three-column layout', async ({ page }) => {
+  test('standard mapping modal groups observed entries and shows the source above the effective value', async ({ page }) => {
     const app = new OmekaToWikidataPage(page);
 
     await app.goto();
@@ -510,21 +500,16 @@ test.describe('Guided mapping refinements @mapping-guided-refinements', () => {
     const modalBox = await modal.boundingBox();
     expect(modalBox?.width ?? 0).toBeGreaterThan(1100);
 
-    const segmentSection = modal.locator('.segment-family-section');
-    const sourceSection = modal.locator('.value-source-section');
+    const segmentSection = modal.locator('.value-family-section');
     await expect(segmentSection).toBeVisible();
-    await expect(segmentSection).toContainText('Observed segments in this field');
+    await expect(segmentSection).toContainText('Which entries to include');
     await expect(segmentSection).toContainText('OCLC / WorldCat');
     await expect(segmentSection).toContainText('repository.example.org URLs');
-    const segmentLabels = await segmentSection.locator('.segment-family-option .value-source-option__content > span').allTextContents();
+    const segmentLabels = await segmentSection.locator('.value-family-option .value-source-option__content > span').allTextContents();
     expect(new Set(segmentLabels)).toEqual(new Set([
       'OCLC / WorldCat',
       'repository.example.org URLs'
     ]));
-
-    const segmentBox = await segmentSection.boundingBox();
-    const sourceBox = await sourceSection.boundingBox();
-    expect(segmentBox?.y ?? 0).toBeLessThan(sourceBox?.y ?? 0);
 
     await expect(modal.locator('.samples-content')).toContainText('OCLC / WorldCat');
     await expect(modal.locator('.samples-content')).toContainText('repository.example.org URLs');
@@ -538,7 +523,7 @@ test.describe('Guided mapping refinements @mapping-guided-refinements', () => {
     expect(valueBox).not.toBeNull();
     expect((valueBox?.y ?? 0)).toBeGreaterThan((badgesBox?.y ?? 0) + (badgesBox?.height ?? 0) - 1);
 
-    await segmentSection.locator('.segment-family-option').filter({ hasText: 'repository.example.org URLs' }).locator('input').uncheck();
+    await segmentSection.locator('.value-family-option').filter({ hasText: 'repository.example.org URLs' }).locator('input').uncheck();
     await expect(modal.locator('.samples-content')).toContainText('OCLC / WorldCat');
     await expect(modal.locator('.samples-content')).not.toContainText('repository.example.org URLs');
   });
@@ -606,8 +591,8 @@ test.describe('Guided mapping refinements @mapping-guided-refinements', () => {
 
     const modal = page.locator('.modal.mapping-modal-wide');
     await expect(modal).toBeVisible();
-    await expect(modal.locator('.samples-content')).toContainText('OCLC 12345');
-    await expect(modal.locator('.samples-content')).not.toContainText('RUQuest');
+    await expect(modal.locator('.sample-value-text')).toHaveText('OCLC 12345');
+    await expect(modal.locator('.sample-original-label')).toHaveText('RUQuest');
   });
 
   test('mapping samples update live when a value transformation changes', async ({ page }) => {

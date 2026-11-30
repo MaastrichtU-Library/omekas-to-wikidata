@@ -9,7 +9,7 @@ import { createElement } from '../../../ui/components.js';
 import { setupPropertySearch, extractEntitySchemaProperties, setupEntitySchemaPropertySelection } from '../../core/property-searcher.js';
 import { renderValueTransformationUI } from '../../core/transformation-engine.js';
 import { moveKeyToCategory, mapKeyToProperty, moveToNextUnmappedKey } from '../mapping-lists.js';
-import { formatSampleValue } from './modal-helpers.js';
+import { createMappingValueOptions, renderMappingSamples } from './mapping-preview.js';
 import { showMessage } from '../../../ui/components.js';
 import {
     buildObservedFieldProfile,
@@ -640,20 +640,21 @@ function createManualInstanceSelection(manualText = '', selectedProperty = null)
     };
 }
 
-function getObservedSegmentOptions(items, keyData, state) {
+function getObservedValueDetails(items, keyData, state) {
     const analysisKeyData = {
         ...keyData,
+        extractionMode: 'auto',
+        selectedAtField: undefined,
+        selectedObjectIndex: undefined,
         includedSegments: undefined,
         includedSegmentLabels: undefined,
         segmentSignature: undefined,
         includedValueSources: undefined
     };
 
-    const detailsByItem = items
+    return items
         .filter(item => item?.[keyData.key] !== undefined)
         .map(item => extractPropertyValueDetails(item, analysisKeyData, state));
-
-    return summarizeObservedSegments(detailsByItem);
 }
 
 function syncSelectedSegments(keyData, segmentOptions) {
@@ -1314,6 +1315,7 @@ function selectMetadataField(metadataOption) {
  * Opens the mapping modal for a key
  */
 export function openMappingModal(keyData) {
+    keyData = { ...keyData };
     // Store keyData globally for modal title updates
     window.currentMappingKeyData = keyData;
     const guidedMode = detectGuidedModalMode(keyData);
@@ -1541,6 +1543,8 @@ export function openMappingModal(keyData) {
                             // Create a fresh keyData object for the duplicate
                             const duplicateKeyData = {
                                 ...keyData,
+                                mappingId: undefined,
+                                extractionMode: 'auto',
                                 selectedAtField: undefined,  // Reset @ field selection
                                 selectedObjectIndex: undefined,
                                 selectedTransformationField: undefined,  // Reset transformation
@@ -1830,12 +1834,6 @@ export function createMappingModalContent(keyData) {
         
         leftColumn.appendChild(itemSearchSection);
     } else {
-        if (useThreeColumnLayout) {
-            delete keyData.extractionMode;
-            delete keyData.selectedAtField;
-            delete keyData.selectedObjectIndex;
-        }
-
         const infoColumn = middleColumn || leftColumn;
         const leftHeader = createElement('div', {
             className: 'column-header'
@@ -1869,10 +1867,8 @@ export function createMappingModalContent(keyData) {
     const items = currentState.fetchedData
         ? (Array.isArray(currentState.fetchedData) ? currentState.fetchedData : [currentState.fetchedData])
         : [];
-    const propertyDatatype = () => window.currentMappingSelectedProperty?.datatype || keyData.property?.datatype || null;
-    const segmentOptions = getObservedSegmentOptions(items, keyData, window.mappingStepState);
-    keyData.segmentOptions = segmentOptions;
-    syncSelectedSegments(keyData, segmentOptions);
+    const selectedProperty = () => window.currentMappingSelectedProperty || keyData.property || null;
+    const propertyDatatype = () => selectedProperty()?.datatype || null;
 
     const fieldProfileSection = createElement('div', {
         className: 'field-profile-section'
@@ -1889,10 +1885,10 @@ export function createMappingModalContent(keyData) {
     });
     const valueSelectionTitle = createElement('div', {
         className: 'value-source-title'
-    }, 'Choose values to map:');
+    }, 'Which entries to include');
     const valueSelectionHelp = createElement('p', {
         className: 'field-override-help'
-    }, 'Values are grouped by where they come from. Choose the reusable families that belong in this Wikidata property. A field can contain several families of the same type, so you can map this field again when another family belongs in a different property.');
+    }, 'Each option includes whole entries and their available labels and links.');
     const valueFamilyGroups = createElement('div', {
         className: 'value-family-groups'
     });
@@ -1905,18 +1901,15 @@ export function createMappingModalContent(keyData) {
     });
     const samplesHeading = createElement('h4', {
         className: 'samples-heading'
-    }, 'What will be reconciled');
-    const samplesHelp = createElement('p', {
-        className: 'field-override-help'
-    }, 'These sample values use the same source filters and extraction rules as Reconciliation.');
+    }, 'Source and mapping preview');
     const samplesContent = createElement('div', {
         className: useThreeColumnLayout ? 'samples-content samples-content--open' : 'samples-content'
     });
     samplesSection.appendChild(samplesHeading);
-    samplesSection.appendChild(samplesHelp);
     samplesSection.appendChild(samplesContent);
-    const renderValueFamilyOptions = () => {
-        const currentSegmentOptions = getObservedSegmentOptions(items, keyData, window.mappingStepState);
+    const refreshSamples = () => renderMappingSamples(samplesContent, keyData, window.mappingStepState, selectedProperty());
+    const advancedOptions = createMappingValueOptions(keyData, refreshSamples);
+    const renderValueFamilyOptions = currentSegmentOptions => {
         keyData.segmentOptions = currentSegmentOptions;
         migrateSourceFilterToSegmentFamilies(keyData, currentSegmentOptions);
         syncSelectedSegments(keyData, currentSegmentOptions);
@@ -1940,7 +1933,7 @@ export function createMappingModalContent(keyData) {
             });
             group.appendChild(createElement('h5', {
                 className: 'value-family-group__heading',
-                title: getValueSourceTypeDescription(sourceType, propertyDatatype())
+                title: getValueSourceTypeDescription(sourceType)
             }, `${getValueSourceTypeLabel(sourceType)} (${valueCount} values across ${itemCount} items)`));
 
             const optionsContainer = createElement('div', {
@@ -1966,7 +1959,7 @@ export function createMappingModalContent(keyData) {
                         }
 
                         updateSelectedSegmentsFromKeys(keyData, currentSegmentOptions, checkedSegments);
-                        loadSampleValues(samplesContent, keyData, window.mappingStepState);
+                        refreshSamples();
                     }
                 });
                 checkbox.value = option.key;
@@ -1995,14 +1988,17 @@ export function createMappingModalContent(keyData) {
     const refreshExtractionUI = () => {
         const profileDescription = describeFieldProfile(keyData.fieldProfile, propertyDatatype());
         fieldProfileSummary.textContent = profileDescription.summary;
-        renderValueFamilyOptions();
-        loadSampleValues(samplesContent, keyData, window.mappingStepState);
+        const detailsByItem = getObservedValueDetails(items, keyData, window.mappingStepState);
+        renderValueFamilyOptions(summarizeObservedSegments(detailsByItem));
+        advancedOptions.update(detailsByItem, selectedProperty());
+        refreshSamples();
     };
 
     keyInfo.appendChild(valueSelectionSection);
+    keyInfo.appendChild(advancedOptions.section);
     refreshExtractionUI();
     window.updateMappingExtractionUI = refreshExtractionUI;
-    window.refreshMappingSamples = () => loadSampleValues(samplesContent, keyData, window.mappingStepState);
+    window.refreshMappingSamples = refreshSamples;
     infoColumn.appendChild(keyInfo);
     leftColumn.appendChild(samplesSection);
     
@@ -2323,71 +2319,6 @@ export function createMappingModalContent(keyData) {
     }
     
     return container;
-}
-
-/**
- * Load sample values for the collapsible samples section
- */
-function loadSampleValues(container, keyData, state) {
-    const currentState = state.getState();
-    if (!currentState.fetchedData) {
-        container.innerHTML = '<div class="no-samples">No sample data available</div>';
-        return;
-    }
-    
-    const items = Array.isArray(currentState.fetchedData) ? currentState.fetchedData : [currentState.fetchedData];
-    const samples = [];
-    const maxSamples = 5;
-    const previewKeyData = {
-        ...keyData,
-        property: window.currentMappingSelectedProperty || keyData.property
-    };
-    
-    // Extract up to 5 sample values using the same segment-resolution pipeline as Reconciliation.
-    for (const item of items) {
-        if (samples.length >= maxSamples) break;
-        if (item[keyData.key] === undefined) {
-            continue;
-        }
-
-        const valueDetails = extractPropertyValueDetails(item, previewKeyData, state);
-        if (valueDetails.length === 0) {
-            continue;
-        }
-
-        const renderedDetails = valueDetails.map(detail => {
-            const sampleHtml = formatSampleValue(detail.value, keyData.contextMap || new Map());
-            const segmentBadge = detail.segmentLabel
-                ? `<span class="sample-segment-badge">${detail.segmentLabel}</span>`
-                : '';
-            const sourceBadge = detail.sourceLabel
-                ? `<span class="sample-source-badge">${detail.sourceLabel}</span>`
-                : '';
-            return `
-                <div class="sample-value-detail">
-                    <div class="sample-value-badges">${segmentBadge}${sourceBadge}</div>
-                    <div class="sample-value-text">${sampleHtml}</div>
-                </div>
-            `;
-        }).join('');
-
-        samples.push(`
-            <div class="sample-item">
-                <strong>Sample ${samples.length + 1}:</strong>
-                <div class="sample-value-stack">${renderedDetails}</div>
-            </div>
-        `);
-    }
-    
-    if (samples.length === 0) {
-        const hasRawValues = items.some(item => item[keyData.key] !== undefined);
-        container.innerHTML = hasRawValues
-            ? '<div class="no-samples">No sample values remain with the current settings.</div>'
-            : '<div class="no-samples">No sample values found</div>';
-        return;
-    }
-    
-    container.innerHTML = samples.join('');
 }
 
 /**

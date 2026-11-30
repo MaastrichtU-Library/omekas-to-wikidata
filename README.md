@@ -103,6 +103,8 @@ Configure an Omeka S API endpoint and select its scope. The tool supports resour
 ### 2️⃣ Mapping
 Start with Label and Instance of, then map only the Omeka S fields you want to reconcile and send to Wikidata. Use Entity Schema guidance, observed segment families, source filters, transformations, and live samples to handle mixed values safely.
 
+The Mapping preview shows original labels and links alongside the value used for the selected Wikidata property. Try it with the [mixed-value Omeka S test data](src/assets/test-data/mapping-value-variations.json).
+
 ### 3️⃣ Reconciliation
 Review individual values, verify Wikidata QIDs, choose label languages, validate dates and identifiers, and use source badges to see whether a value came from literal text, an authority, or Wikidata.
 

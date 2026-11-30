@@ -373,18 +373,13 @@ export async function populateLists(state) {
                 return {
                     ...keyObj,
                     property: mappingObj.property,
-                    mappingId: state.generateMappingId(
-                        keyObj.key,
-                        mappingObj.property.id,
-                        mappingObj.selectedAtField,
-                        mappingObj.selectedObjectIndex
-                    ),
+                    mappingId: state.generateMappingId(keyObj.key, mappingObj.property.id),
                     mappedAt: mappingObj.mappedAt,
                     autoMapped: true,
                     identifierType: mappingObj.identifierType,
                     displayName: mappingObj.displayName,
                     sampleValue: mappingObj.sampleValue,
-                    selectedAtField: mappingObj.selectedAtField,
+                    extractionMode: mappingObj.extractionMode,
                     availableFields: mappingObj.availableFields
                 };
             });
