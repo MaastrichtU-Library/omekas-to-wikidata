@@ -4,6 +4,23 @@
  * @module reconciliation/ui/reconciliation-display
  */
 
+import { createElement } from '../../ui/components.js';
+
+/** Create a link to the original authority URL when available. */
+export function createReconciliationSourceLink(sourceUrl) {
+    if (typeof sourceUrl !== 'string' || !/^https?:\/\/\S+$/i.test(sourceUrl)) {
+        return null;
+    }
+
+    return createElement('a', {
+        className: 'reconciliation-source-link',
+        href: sourceUrl,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        title: 'Open original source in a new tab'
+    }, sourceUrl);
+}
+
 /**
  * Factory function to create getPropertyDisplayInfo with state dependency
  * Creates a closure that can access application state for property information lookup

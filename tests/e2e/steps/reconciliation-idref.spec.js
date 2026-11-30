@@ -71,9 +71,24 @@ test('IdRef URLs resolve to Wikidata items and normalize to bare P269 values @re
 
   const values = app.reconciliation.reconciliationTable.locator('.property-cell .value-text');
   await expect(values.getByText('Strindberg, August (1849-1912)', { exact: true })).toBeVisible();
-  await expect(values.getByText('Q7724', { exact: true })).toBeVisible();
+  const authorValue = values.getByText('Q7724', { exact: true });
+  await expect(authorValue).toBeVisible();
   await expect(values.getByText('Q61108982', { exact: true })).toBeVisible();
   await expect(values.getByText('165197641', { exact: true })).toBeVisible();
+
+  const authorSourceUrl = 'https://idref.fr/027333779';
+  const authorSourceLink = app.reconciliation.reconciliationTable.getByRole('link', { name: authorSourceUrl, exact: true });
+  await expect(authorSourceLink).toHaveAttribute('href', authorSourceUrl);
+  await page.context().route(authorSourceUrl, route => route.fulfill({ body: 'IdRef authority record' }));
+  const [sourcePage] = await Promise.all([page.waitForEvent('popup'), authorSourceLink.click()]);
+  await expect(sourcePage).toHaveURL(authorSourceUrl);
+  await expect(app.modalContainer).toBeHidden();
+  await sourcePage.close();
+
+  await authorValue.click();
+  await expect(app.modalContent.getByRole('link', { name: authorSourceUrl, exact: true })).toHaveAttribute('href', authorSourceUrl);
+  await expect(app.modalContent.locator('[data-match-id="Q7724"]')).toContainText('August Strindberg');
+  await app.modalCloseBtn.click();
 
   await values.getByText('028017099', { exact: true }).click();
   await expect(page.locator('#external-id-input')).toHaveValue('028017099');
@@ -94,5 +109,7 @@ test('IdRef URLs resolve to Wikidata items and normalize to bare P269 values @re
   });
   expect(savedMatches.idref).toMatchObject({ type: 'custom', datatype: 'external-id', value: '028017099' });
   expect(savedMatches.item).toMatchObject({ type: 'wikidata', id: 'Q1703019' });
+  const prozorSourceUrl = 'http://www.idref.fr/028017099/id';
+  await expect(app.reconciliation.reconciliationTable.getByRole('link', { name: prozorSourceUrl, exact: true })).toHaveAttribute('href', prozorSourceUrl);
   expect([...new Set(lookupIds)].sort()).toEqual(['027333779', '028017099', '032274432', '165197641']);
 });

@@ -12,6 +12,7 @@
 import { createElement } from '../../ui/components.js';
 import { getOmekaFieldFriendlyName } from '../../mapping/core/data-analyzer.js';
 import { searchWikidataItems as searchWikidataItemsByName } from '../../utils/wikidata-search.js';
+import { createReconciliationSourceLink } from './reconciliation-display.js';
 import { 
     createReconciliationModalByType,
     initializeReconciliationModal,
@@ -19,7 +20,7 @@ import {
     createFallbackModal
 } from './modals/modal-factory.js';
 
-function createModalContextBanner(itemId, property, valueIndex, value, keyObjOrManualProp, mappingId) {
+function createModalContextBanner(itemId, property, valueIndex, value, keyObjOrManualProp, mappingId, sourceUrl) {
     const keyName = keyObjOrManualProp?.key || property;
     const fieldLabel = keyObjOrManualProp?.key
         ? getOmekaFieldFriendlyName(keyObjOrManualProp, keyName)
@@ -47,9 +48,14 @@ function createModalContextBanner(itemId, property, valueIndex, value, keyObjOrM
         className: 'reconciliation-modal-context__target'
     }, `Wikidata target: ${wikidataLabel} (${wikidataId})`));
 
-    banner.appendChild(createElement('div', {
+    const valueContext = createElement('div', {
         className: 'reconciliation-modal-context__value'
-    }, value || 'Empty value'));
+    }, value || 'Empty value');
+    const sourceLink = createReconciliationSourceLink(sourceUrl);
+    if (sourceLink) {
+        valueContext.appendChild(sourceLink);
+    }
+    banner.appendChild(valueContext);
 
     banner.appendChild(createElement('div', {
         className: 'reconciliation-modal-context__shortcuts'
@@ -1103,13 +1109,13 @@ export function createOpenReconciliationModalFactory(dependencies) {
 
         // Get existing matches from reconciliation data if available
         let existingMatches = null;
-        let existingCellData = null;
         const currentState = state.getState();
         const reconciliationData = currentState.reconciliationData || currentState.reconciliation?.data || {};
+        const propertyEntry = reconciliationData[itemId]?.properties?.[mappingId];
+        const sourceUrl = propertyEntry?.originalValueDetails?.[valueIndex]?.sourceUrl;
 
-        if (reconciliationData[itemId] && reconciliationData[itemId].properties[mappingId] &&
-            reconciliationData[itemId].properties[mappingId].reconciled[valueIndex]) {
-            existingCellData = reconciliationData[itemId].properties[mappingId].reconciled[valueIndex];
+        const existingCellData = propertyEntry?.reconciled?.[valueIndex];
+        if (existingCellData) {
             existingMatches = existingCellData.matches;
             window.currentModalContext.existingMatches = existingMatches;
             window.currentModalContext.currentStatus = existingCellData.status || 'pending';
@@ -1119,7 +1125,7 @@ export function createOpenReconciliationModalFactory(dependencies) {
         // Create modal content
         const modalElement = createReconciliationModal(itemId, property, valueIndex, value, keyObjOrManualProp?.property, existingMatches, state, mappingId);
         modalElement.insertBefore(
-            createModalContextBanner(itemId, property, valueIndex, value, keyObjOrManualProp, mappingId),
+            createModalContextBanner(itemId, property, valueIndex, value, keyObjOrManualProp, mappingId, sourceUrl),
             modalElement.firstChild
         );
 

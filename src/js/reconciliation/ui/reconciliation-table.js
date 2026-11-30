@@ -9,6 +9,7 @@
 import { createElement } from '../../ui/components.js';
 import { combineAndSortProperties, extractPropertyValues, extractPropertyValueDetails } from '../core/reconciliation-data.js';
 import { getOmekaFieldFriendlyName } from '../../mapping/core/data-analyzer.js';
+import { createReconciliationSourceLink } from './reconciliation-display.js';
 
 const KNOWN_WIKIBASE_ITEM_PROPERTIES = new Set([
     'P17', 'P27', 'P31', 'P39', 'P50', 'P57', 'P58', 'P106', 'P108', 'P123',
@@ -410,14 +411,18 @@ function createValueElement(itemId, property, valueIndex, value, openReconciliat
     }
 
     valueDiv.appendChild(textSpan);
+    const sourceLink = createReconciliationSourceLink(valueDetail.sourceUrl);
+    if (sourceLink) {
+        valueDiv.appendChild(sourceLink);
+    }
     valueDiv.appendChild(statusSpan);
 
-    // Add click handler - pass keyObj to modal
-    const clickHandler = () => {
+    valueDiv.addEventListener('click', event => {
+        if (sourceLink?.contains(event.target)) {
+            return;
+        }
         openReconciliationModal(itemId, property, valueIndex, valueDetail.value, keyObj);
-    };
-
-    valueDiv.addEventListener('click', clickHandler);
+    });
 
     return valueDiv;
 }

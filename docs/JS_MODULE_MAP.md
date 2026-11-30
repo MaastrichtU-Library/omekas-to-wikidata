@@ -185,7 +185,8 @@ The application follows a **modular, event-driven architecture**:
 
 **reconciliation-display.js**
 - Purpose: Format and display reconciliation information
-- Key exports: `formatReconciliationStatus()`, `displayMatchScore()`
+- Key exports: `formatReconciliationStatus()`, `displayMatchScore()`, `createReconciliationSourceLink()`
+- Features: Renders clickable original authority URLs in reconciliation cells and review dialogs.
 
 **validation-engine.js**
 - Purpose: Enhanced validation system for string properties and external identifiers

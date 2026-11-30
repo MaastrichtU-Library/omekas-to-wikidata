@@ -423,9 +423,10 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
         }
 
         const matchedQid = preparedValue?.identifier_matched_to_wikidata_item;
+        const sourceUrl = preparedValue?.['@id'];
         const useIdRefMatch = propertyDatatype === 'wikibase-item'
             && !selectedAtField && (!extractionMode || extractionMode === 'auto')
-            && IDENTIFIER_PROPERTY_MAPPINGS.idref.pattern.test(preparedValue?.['@id'])
+            && typeof sourceUrl === 'string' && IDENTIFIER_PROPERTY_MAPPINGS.idref.pattern.test(sourceUrl)
             && /^Q[1-9]\d*$/.test(matchedQid);
         const value = useIdRefMatch ? matchedQid : resolvedValue.value;
 
@@ -438,6 +439,7 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
             sourceKey: resolvedValue.sourceKey ?? resolvedValue.sourceType ?? resolvedValue.valueSource ?? null,
             sourceLabel: resolvedValue.sourceLabel ?? null,
             sourceDetail: resolvedValue.sourceDetail ?? null,
+            sourceUrl: useIdRefMatch ? sourceUrl : null,
             segmentKey: resolvedValue.segmentKey ?? null,
             segmentLabel: resolvedValue.segmentLabel ?? null,
             segmentPreview: resolvedValue.segmentPreview ?? null,

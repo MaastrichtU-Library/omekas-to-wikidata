@@ -3257,6 +3257,19 @@ pre.sample-value {
     word-break: break-word;
 }
 
+.reconciliation-source-link {
+    display: block;
+    max-width: 100%;
+    color: #174f86;
+    font-size: 0.8em;
+    overflow-wrap: anywhere;
+    text-decoration: underline;
+}
+
+.reconciliation-modal-context__value .reconciliation-source-link {
+    margin-top: 0.25rem;
+}
+
 .reconciliation-modal-context__shortcuts {
     margin-top: 0.6rem;
     color: #52606d;
