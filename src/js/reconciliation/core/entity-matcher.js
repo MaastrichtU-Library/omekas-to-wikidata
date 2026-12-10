@@ -6,7 +6,7 @@
 
 import { getConstraintBasedTypes, buildContextualProperties, scoreMatchWithConstraints, getConstraintSummary } from '../../utils/constraint-helpers.js';
 import { createElement } from '../../ui/components.js';
-import { searchWikidataItems } from '../../utils/wikidata-search.js';
+import { getWikidataSearchQueries, searchWikidataItems } from '../../utils/wikidata-search.js';
 
 /**
  * Check if a value appears to be a date
@@ -176,17 +176,10 @@ export async function tryReconciliationApi(value, propertyObj, allMappings = [])
     // Build contextual properties for better disambiguation
     const contextualProperties = buildContextualProperties(propertyObj, allMappings);
     
-    const query = {
-        queries: {
-            q1: {
-                query: value,
-                type: entityTypes,
-                properties: contextualProperties
-            }
-        }
-    };
-    
-    const requestBody = "queries=" + encodeURIComponent(JSON.stringify(query.queries));
+    const queries = Object.fromEntries(getWikidataSearchQueries(value).map((query, index) => [
+        `q${index + 1}`, { query, type: entityTypes, properties: contextualProperties }
+    ]));
+    const requestBody = new URLSearchParams({ queries: JSON.stringify(queries) });
     
     // Retry configuration
     const maxRetries = 3;
@@ -231,7 +224,15 @@ export async function tryReconciliationApi(value, propertyObj, allMappings = [])
                 circuitBreaker.fallbackApiFailures = 0;
             }
             
-            return parseReconciliationResults(data, value, propertyObj);
+            const matches = new Map();
+            for (const [key, { query }] of Object.entries(queries).reverse()) {
+                for (const match of parseReconciliationResults({ q1: data[key] }, query, propertyObj)) {
+                    if (!matches.has(match.id)) {
+                        matches.set(match.id, key === 'q1' ? match : { ...match, matchReason: 'Name search candidate', requiresReview: true });
+                    }
+                }
+            }
+            return [...matches.values()];
             
         } catch (error) {
             const isRetryableError = (

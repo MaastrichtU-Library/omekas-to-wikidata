@@ -8069,39 +8069,6 @@ a.match-qid-inline:focus-visible {
     align-items: stretch;
 }
 
-.sample-value-badges {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    align-items: flex-start;
-}
-
-.sample-source-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.12rem 0.45rem;
-    border-radius: 999px;
-    background: #edf4ff;
-    border: 1px solid #dbe7f5;
-    color: #36516e;
-    font-size: 0.72rem;
-    font-weight: 700;
-    line-height: 1.2;
-}
-
-.sample-segment-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.12rem 0.45rem;
-    border-radius: 999px;
-    background: #f4f0ff;
-    border: 1px solid #e2d9fb;
-    color: #4f378b;
-    font-size: 0.72rem;
-    font-weight: 700;
-    line-height: 1.2;
-}
-
 .sample-value-text {
     display: block;
     width: 100%;
@@ -8143,6 +8110,22 @@ a.match-qid-inline:focus-visible {
     color: #243b53;
 }
 
+.sample-mapping-output--item {
+    display: block;
+    padding: 0.2rem 0.4rem;
+    border-left-width: 1px;
+    background: transparent;
+}
+
+.sample-mapping-output--item .sample-value-text {
+    display: inline;
+    font-size: 0.78rem;
+}
+
+.sample-mapping-output--item .sample-value-text:not(:empty)::before {
+    content: " · ";
+}
+
 .sample-mapping-caption {
     color: #435b73;
     font-size: 0.72rem;
@@ -8157,12 +8140,25 @@ a.match-qid-inline:focus-visible {
     margin-top: 0.85rem;
 }
 
-.sample-item-candidate {
-    display: block;
+.mapping-supported-identifiers {
+    margin-top: 0.35rem;
+    color: #435b73;
+    font-size: 0.8rem;
 }
 
-.sample-value-text:empty {
-    display: none;
+.mapping-supported-identifiers summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.mapping-supported-identifiers ul {
+    margin: 0.4rem 0;
+    padding-inline-start: 1.25rem;
+}
+
+.value-family-option__confirmed {
+    color: #36516e;
+    font-weight: 600;
 }
 
 .item-match-route {

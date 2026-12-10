@@ -152,7 +152,7 @@ The application follows a **modular, event-driven architecture**:
 #### Modals (`mapping/ui/modals/`)
 - `mapping-modal.js` - Main mapping configuration modal
 - `mapping-modal.js` - Main mapping configuration modal with guided Label/Instance of/Description/Aliases flows, lazy Omeka resource-class lookups plus manual-text `Instance of`, a wider three-column standard mapping layout, observed segment-family filters above contextual source-group filters, and sample previews that use the same extraction/transformation/provenance pipeline as Reconciliation with badge rows separated from value rows
-- `mapping-preview.js` - Renders original labels, source links, and sample results with their reconciliation route and candidate QIDs. Lets users reset a saved explicit extraction override.
+- `mapping-preview.js` - Groups all included values by record and loads exact candidates as entries come into view. Exposes `createSupportedIdentifiers()` for the registry disclosure and lets users reset a saved explicit extraction override.
 - `add-property-modal.js` - Add manual properties
 - `manual-property-modal.js` - Configure manual property values
 - `json-modal.js` - Import/export JSON configurations
@@ -165,7 +165,7 @@ The application follows a **modular, event-driven architecture**:
 **entity-matcher.js**
 - Purpose: Match items with Wikidata entities
 - Key exports: `tryReconciliationApi()`, `parseReconciliationResults()`, `tryDirectWikidataSearch()`
-- Features: Uses the shared name-aware Wikidata item search for direct fallback matches
+- Features: Queries the original and cleaned name through the field reconciliation API and uses the shared name-aware Wikidata item search for direct fallback matches.
 
 **batch-processor.js**
 - Purpose: Process reconciliation in batches
@@ -290,7 +290,7 @@ The application follows a **modular, event-driven architecture**:
 ### **utils/wikidata-search.js**
 - Purpose: Shared Wikidata item lookup helpers
 - Key exports: `getWikidataSearchQueries()`, `searchWikidataItems()`
-- Features: Searches the original value plus a safe `Family name, given name` -> `given name Family name` variant, then deduplicates returned QIDs while retaining the original-query order
+- Features: Builds the original query and a cleaned personal-name variant with given names first and catalogue date ranges removed. Gives cleaned-name results priority and deduplicates returned QIDs.
 
 ### **utils/identifier-detection.js** and **utils/identifier-resolver.js**
 - Purpose: Detect known identifiers in Omeka values and suggest Wikidata items based on exact statements or direct QIDs.

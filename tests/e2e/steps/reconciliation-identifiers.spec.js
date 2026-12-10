@@ -86,8 +86,10 @@ test('routes every registry identifier through Mapping and Reconciliation @recon
 
   await loadMapping(app, fixture);
   await app.mapping.mappedKeys.locator('li').filter({ hasText: key }).click();
+  await expect(app.modalContent.getByRole('link', { name: 'Item Q90480793 (Q90480793)' })).toBeVisible();
   for (const [index, [, pid, , id]] of examples.entries()) {
     const sample = app.modalContent.locator('.sample-value-detail').filter({ hasText: values[index]['o:label'] });
+    await sample.scrollIntoViewIfNeeded();
     await expect(sample.getByRole('link', { name: 'Item ' + id + ' (' + id + ')', exact: true })).toBeVisible();
     await expect(sample.locator('.sample-mapping-method')).toContainText(pid ? '(' + pid + ')' : 'Direct Wikidata link');
   }
@@ -141,8 +143,8 @@ test('keeps ambiguous matches for review and searches by label when an identifie
 
   await loadMapping(app, entries);
   await app.mapping.mappedKeys.locator('li').filter({ hasText: key }).click();
-  await expect(app.modalContent.getByText('2 exact matches via OCLC control number (P243). Choose in Reconciliation.')).toBeVisible();
-  await expect(app.modalContent.getByText('Lookup unavailable via VIAF ID (P214). Search by label.')).toBeVisible();
+  await expect(app.modalContent.getByText('2 exact matches via OCLC control number (P243)')).toBeVisible();
+  await expect(app.modalContent.getByText('Lookup unavailable via VIAF ID (P214) · Search by label')).toBeVisible();
   await app.modalCloseBtn.click();
   await app.enableTestMode();
   await app.navigateToStep(3);
@@ -161,4 +163,101 @@ test('keeps ambiguous matches for review and searches by label when an identifie
   await expect(app.modalContent.getByText(/Lookup unavailable for VIAF ID/)).toBeVisible();
   await expect(app.modalContent.locator('[data-match-id="Q1"]')).toContainText('Label result');
   expect(failedLookups).toBeGreaterThan(1);
+});
+
+test('previews all records, groups multiple values, and loads identifier candidates on scroll @reconciliation', async ({ page }) => {
+  const app = new OmekaToWikidataPage(page);
+  const largerFixture = new URL('../../../src/assets/test-data/mapping-reconciliation-30-records.json', import.meta.url);
+  const entries = JSON.parse(await readFile(largerFixture, 'utf8'));
+  let finalIdentifierRequests = 0;
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+  await page.route('https://www.wikidata.org/w/api.php?**', route => route.fulfill({
+    json: { entities: { P921: { datatype: itemProperty.datatype, labels: { en: { value: itemProperty.label } }, claims: {} } }, search: [] }
+  }));
+  await page.route(/^https:\/\/query(?:-scholarly)?\.wikidata\.org\/sparql\?/, route => {
+    const query = new URL(route.request().url()).searchParams.get('query');
+    const isFinalIdentifier = query.includes('"027333779"');
+    if (isFinalIdentifier) finalIdentifierRequests++;
+    return route.fulfill({ json: { results: { bindings: isFinalIdentifier ? [binding('Q7724')] : [] } } });
+  });
+
+  await loadMapping(app, entries);
+  await app.mapping.mappedKeys.locator('li').filter({ hasText: key }).click();
+  const preview = app.modalContent;
+  const records = preview.locator('.sample-item');
+  await expect(records).toHaveCount(30);
+  await expect(records.nth(20).locator('.sample-value-detail')).toHaveCount(2);
+  await expect(preview.locator('.sample-value-detail')).toHaveCount(33);
+  await preview.getByText('Supported identifiers', { exact: true }).click();
+  await expect(preview.locator('.mapping-supported-identifiers').getByText('IdRef ID (P269)', { exact: true })).toBeVisible();
+  await expect(preview.getByText(/More sources can be added on request/)).toBeVisible();
+  await preview.getByText('Supported identifiers', { exact: true }).click();
+  expect(finalIdentifierRequests).toBe(0);
+  await records.last().scrollIntoViewIfNeeded();
+  await expect(records.last().getByRole('link', { name: 'Item Q7724 (Q7724)' })).toBeVisible();
+  expect(finalIdentifierRequests).toBe(1);
+  expect(pageErrors).toEqual([]);
+});
+
+test('uses cleaned names in both reconciliation paths and counts only confirmations in Mapping @reconciliation', async ({ page }) => {
+  const app = new OmekaToWikidataPage(page);
+  const entries = structuredClone(fixture);
+  const strindberg = 'Strindberg, August (1849-1912)';
+  const prozor = 'Prozor, Maurice (1848–1928). Destinataire de lettres';
+  entries[0][key] = [
+    { type: 'valuesuggest:idref:all', '@id': 'https://www.idref.fr/032274432/id', 'o:label': strindberg },
+    { type: 'valuesuggest:idref:all', '@id': 'https://www.idref.fr/028017099/id', 'o:label': prozor }
+  ];
+  const nameSearches = [];
+  const fieldSearches = [];
+  await page.route('https://query.wikidata.org/sparql?**', route => route.fulfill({ json: { results: { bindings: [] } } }));
+  await page.route('https://www.wikidata.org/w/api.php?**', route => {
+    const search = new URL(route.request().url()).searchParams.get('search');
+    if (search) nameSearches.push(search);
+    const results = search === 'August Strindberg' ? [{ id: 'Q7724', label: search }]
+      : search === strindberg ? [{ id: 'Q18588601', label: 'Portrait of August Strindberg' }] : [];
+    return route.fulfill({ json: { entities: {}, search: results } });
+  });
+  await page.route('https://wikidata.reconci.link/**', route => {
+    const body = new URLSearchParams(route.request().postData());
+    const queries = JSON.parse(body.get('queries'));
+    fieldSearches.push(queries);
+    return route.fulfill({ json: Object.fromEntries(Object.entries(queries).map(([id, { query }]) => [
+      id, { result: query === 'Maurice Prozor' ? [{ id: 'Q1703019', name: query, score: 100 }]
+        : query === prozor ? [{ id: 'Q999', name: 'Another result', score: 100 }] : [] }
+    ])) });
+  });
+
+  await loadMapping(app, entries);
+  const mappedField = app.mapping.mappedKeys.locator('li').filter({ hasText: key });
+  await mappedField.click();
+  await expect(app.modalContent.getByText('0 of 2 confirmed', { exact: true })).toBeVisible();
+  await expect(app.modalContent.getByText(/Search by label · August Strindberg/)).toBeVisible();
+  await app.modalCloseBtn.click();
+  await app.enableTestMode();
+  await app.navigateToStep(3);
+
+  const table = app.reconciliation.reconciliationTable;
+  await table.getByText(strindberg, { exact: true }).click();
+  await expect(app.modalContent.locator('[data-match-id="Q7724"]')).toContainText('August Strindberg');
+  await expect(app.modalContent.locator('#existing-matches .wikidata-match-item').first()).toHaveAttribute('data-match-id', 'Q7724');
+  expect(nameSearches).toEqual(expect.arrayContaining([strindberg, 'August Strindberg']));
+  await app.modalContent.locator('[data-match-id="Q7724"] .match-label').click();
+  await expect(app.modalContent.locator('#wikidata-search')).toHaveValue(prozor);
+  await app.modalCloseBtn.click();
+
+  await table.getByRole('button', { name: 'Reconcile field' }).click();
+  const remaining = table.locator('.property-value').filter({ hasText: prozor });
+  await expect(remaining).toContainText('Wikidata candidate to review');
+  await expect(remaining.locator('.value-status')).toHaveAttribute('title', 'Name search candidate: Maurice Prozor');
+  await expect(remaining).toHaveAttribute('data-status', 'pending');
+  expect(fieldSearches).toEqual(expect.arrayContaining([expect.objectContaining({
+    q1: expect.objectContaining({ query: prozor }),
+    q2: expect.objectContaining({ query: 'Maurice Prozor' })
+  })]));
+
+  await app.navigateToStep(2);
+  await mappedField.click();
+  await expect(app.modalContent.getByText('1 of 2 confirmed', { exact: true })).toBeVisible();
 });

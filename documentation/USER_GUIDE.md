@@ -62,11 +62,15 @@ The entry groups are listed in this order:
 3. ValueSuggest / authority-linked entries
 4. Direct Wikidata-linked entries
 
-**Source and mapping preview** shows examples from up to five Omeka items. It keeps the original label and clickable URL visible. For item-valued targets, it shows whether the entry uses a direct Wikidata link, an exact identifier lookup, or a search by label or text. Any exact candidates appear with their QIDs so you can verify them before choosing in Reconciliation. A failed lookup uses the label or text when available. An entry with only a URL and no candidate needs manual search.
+**Mapping preview** groups all included values by Omeka record. It keeps the original label and clickable URL visible. For item-valued targets, it shows whether the entry uses a direct Wikidata link, an exact identifier lookup, or a search by label or text. Exact candidates appear with their QIDs as you scroll. A failed lookup uses the label or text when available. An entry with only a URL and no candidate needs manual search. Open **Supported identifiers** to see which sources support exact lookup.
+
+**Which entries to include** shows how many values in each group have been confirmed for the saved mapping and selected Wikidata property. A candidate counts after it has been confirmed.
 
 A matching external-ID target shows the bare ID. URL targets use the full URL, including one stored as text. Text targets use readable labels or literal text when available. Samples flag missing URLs and identifiers that belong to a different property. A saved mapping with an explicit value selection offers **Use automatic mapping** to reset it.
 
 To try the preview, paste the [mapping value variations](../src/assets/test-data/mapping-value-variations.json) into **Input → Enter JSON manually**. In Mapping, try `dcterms:contributor` with **addressee (P1817)**, **IdRef ID (P269)**, **described at URL (P973)**, or **title (P1476)**. Try `dcterms:identifier` with **DOI (P356)** to compare a DOI URL, a bare DOI, and a mismatched WorldCat URL.
+
+The [30-record test fixture](../src/assets/test-data/mapping-reconciliation-30-records.json) has 33 `dcterms:relation` values. Map that field to **main subject (P921)**. Record 16 tests the IdRef manuscript-to-name fallback, record 19 tests manual search, and record 30 tests the exact person identifier that suggests **Q7724** at the bottom of the preview.
 
 ### Transformations
 
@@ -87,7 +91,7 @@ Each value shows a source badge, for example `Literal`, `ValueSuggest: VIAF`, or
 - Press `I` to skip the current value.
 - Use **Apply this choice to identical values in this row** when the same value occurs repeatedly in the mapped field.
 
-The tool also tries a safe name-order variant for personal names. A value such as `Titsingh, Isaac` is searched as entered and as `Isaac Titsingh`; duplicate QIDs are merged.
+Both single-value and field reconciliation try the original label and a cleaned name when the label looks like a personal name. For example, `Strindberg, August (1849–1912)` is also searched as `August Strindberg`. Cleaned-name candidates appear first for review, and duplicate QIDs appear once.
 
 Choose a default label language when the imported labels share one language. You can return to Mapping to add, ignore, or adjust fields; unchanged reconciled rows are retained, while changed mappings are refreshed.
 

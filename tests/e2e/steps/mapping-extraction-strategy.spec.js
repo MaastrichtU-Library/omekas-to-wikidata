@@ -71,7 +71,7 @@ test.describe('Mapping source selection guidance @mapping', () => {
     await expect(page.locator('.value-family-group__heading').filter({ hasText: 'Literal entries' })).toContainText('1 values across 1 items');
     await expect(page.locator('.value-family-group__heading').filter({ hasText: 'ValueSuggest / authority-linked entries' })).toContainText('1 values across 1 items');
     await expect(page.getByLabel('Source value to use')).toHaveCount(0);
-    await expect(page.locator('.sample-value-detail').filter({ hasText: 'Author, Anne' })).toContainText('No exact match via VIAF ID (P214). Search by label.');
+    await expect(page.locator('.sample-value-detail').filter({ hasText: 'Author, Anne' })).toContainText('No exact match via VIAF ID (P214) · Search by label · Anne Author');
   });
 
   test('previews source and target values from the downloadable Omeka fixture', async ({ page }) => {
@@ -134,12 +134,15 @@ test.describe('Mapping source selection guidance @mapping', () => {
     await chooseProperty('P1817');
     await expect(output('Prozor, Maurice')).toHaveText('Moritz Prozor (Q1703019)');
     await expect(sample('Prozor, Maurice')).toContainText('Matched via IdRef ID (P269)');
+    await sample('Douglas Adams').scrollIntoViewIfNeeded();
     await expect(output('Douglas Adams')).toHaveText('Douglas Adams (Q42)');
     await expect(sample('Douglas Adams')).toContainText('Direct Wikidata link');
-    await expect(output('Anne Author')).toHaveText('Anne Author');
+    await expect(sample('Anne Author').getByText('Anne Author', { exact: true })).toHaveCount(1);
     await expect(sample('Anne Author')).toContainText('Search by label');
+    await sample('Maurice Prozor via VIAF').scrollIntoViewIfNeeded();
     await expect(output('Maurice Prozor via VIAF')).toHaveText('Moritz Prozor (Q1703019)');
-    await expect(sample('/032274432/id')).toContainText('No exact match via IdRef ID (P269). Search by label.');
+    await sample('/032274432/id').scrollIntoViewIfNeeded();
+    await expect(sample('/032274432/id')).toContainText('No exact match via IdRef ID (P269) · Search by label · August Strindberg');
     await expect(sample('example.net/record/17')).toContainText('Manual search needed because this entry has no label');
 
     await chooseProperty('P269');
@@ -156,6 +159,7 @@ test.describe('Mapping source selection guidance @mapping', () => {
     await expect(output('Claire Martin')).toHaveText('Claire Martin');
 
     await chooseProperty('P1817');
+    await sample('Prozor, Maurice').scrollIntoViewIfNeeded();
     await expect(output('Prozor, Maurice')).toHaveText('Moritz Prozor (Q1703019)');
     await page.getByRole('button', { name: 'Confirm', exact: true }).click();
 

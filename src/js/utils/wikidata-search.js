@@ -16,14 +16,13 @@ export function getWikidataSearchQueries(value) {
         return [];
     }
 
-    const familyNameFirstMatch = originalQuery.match(/^([^,]+),\s*(.+)$/);
-    if (!familyNameFirstMatch) {
-        return [originalQuery];
-    }
-
-    const familyName = familyNameFirstMatch[1].trim();
-    const givenNames = familyNameFirstMatch[2].trim();
-    const normalizedName = `${givenNames} ${familyName}`.trim();
+    // The date range separates the name from cataloguer notes such as “Destinataire de lettres”.
+    const name = originalQuery.replace(/\s*\(\d{4}\s*[-–—]\s*(?:\d{4})?\)(?:\s*\.\s*.*)?$/u, '').trim();
+    const familyNameFirstMatch = name.match(/^([^,]+),\s*([^,]+)$/);
+    const plainName = /^[\p{L}\p{M}][\p{L}\p{M} .'’\p{Pd}]*$/u;
+    const normalizedName = familyNameFirstMatch && familyNameFirstMatch.slice(1).every(part => plainName.test(part.trim()))
+        ? `${familyNameFirstMatch[2].trim()} ${familyNameFirstMatch[1].trim()}`
+        : plainName.test(name) && name.includes(' ') ? name : '';
 
     return normalizedName && normalizedName !== originalQuery
         ? [originalQuery, normalizedName]
@@ -31,7 +30,7 @@ export function getWikidataSearchQueries(value) {
 }
 
 /**
- * Search Wikidata items with the original text and any safe name-order variant.
+ * Search Wikidata items with the original text and prefer results from the cleaned name.
  * @param {string} value - Text to search for
  * @param {Object} options - Search configuration
  * @param {number} [options.limit=10] - Maximum results returned overall
@@ -67,7 +66,7 @@ export async function searchWikidataItems(value, { limit = 10, fetcher = fetch }
 
     const settledRequests = await Promise.allSettled(requests);
     const fulfilledRequests = settledRequests.filter(result => result.status === 'fulfilled');
-    const successfulResults = fulfilledRequests.flatMap(result => result.value);
+    const successfulResults = fulfilledRequests.reverse().flatMap(result => result.value);
 
     if (fulfilledRequests.length === 0) {
         const failedRequest = settledRequests.find(result => result.status === 'rejected');
