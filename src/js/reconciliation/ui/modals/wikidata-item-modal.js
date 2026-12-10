@@ -82,7 +82,6 @@ export function createWikidataItemModal(itemId, property, valueIndex, value, pro
         <div class="modal-actions">
             <button class="btn btn-secondary" onclick="closeReconciliationModal()">Cancel</button>
             <button class="btn btn-outline" onclick="skipReconciliation()">Skip</button>
-            <button class="btn btn-primary" id="confirm-btn" onclick="confirmWikidataSelection()" disabled>Confirm</button>
         </div>
     `;
 
@@ -246,6 +245,7 @@ export function createWikidataMatchItem(match) {
                 ${description ? `<div class="match-description">${description}</div>` : ''}
                 ${searchEvidence ? `<div class="item-match-evidence">Found by searching “${searchEvidence}”</div>` : ''}
             </div>
+            <button type="button" class="button button--primary use-wikidata-item">Use this item</button>
         </div>
     `;
 }
@@ -377,25 +377,6 @@ window.applyWikidataMatchDirectly = function(matchId) {
             description: matchDescription
         });
         window.closeReconciliationModal();
-    } else {
-        // Fallback to legacy behavior
-        window.selectedMatch = {
-            id: matchId,
-            label: matchLabel,
-            description: matchDescription
-        };
-        
-        // Enable confirm button
-        const confirmBtn = document.getElementById('confirm-btn');
-        if (confirmBtn) {
-            confirmBtn.disabled = false;
-        }
-        
-        // Visual feedback - highlight selected match
-        document.querySelectorAll('.wikidata-match-item').forEach(item => {
-            item.classList.remove('selected');
-        });
-        matchElement.classList.add('selected');
     }
 };
 
@@ -409,21 +390,6 @@ window.showTopWikidataMatches = function() {
     const matchesContainer = document.getElementById('existing-matches');
     const context = window.currentModalContext;
     if (matchesContainer && context?.existingMatches?.length) renderSuggestedItems(matchesContainer, context);
-};
-
-window.confirmWikidataSelection = function() {
-    if (!window.currentModalContext || !window.selectedMatch) {
-        return;
-    }
-
-    // Call the global selectMatchAndAdvance function that should be set up by the reconciliation system
-    if (typeof window.selectMatchAndAdvance === 'function') {
-        window.selectMatchAndAdvance(window.selectedMatch.id);
-    } else {
-        if (typeof window.closeReconciliationModal === 'function') {
-            window.closeReconciliationModal();
-        }
-    }
 };
 
 window.skipWikidataReconciliation = function() {

@@ -29,7 +29,7 @@ import { detectPropertyType, getInputFieldConfig, createInputHTML, validateInput
 import { getConstraintBasedTypes, buildContextualProperties, validateAgainstFormatConstraints, scoreMatchWithConstraints, getConstraintSummary } from '../utils/constraint-helpers.js';
 import { eventSystem } from '../events.js';
 import { createLinkItemModal, initializeLinkItemModal } from '../reconciliation/ui/modals/link-item-modal.js';
-import { updateItemCellDisplay } from '../reconciliation/ui/reconciliation-table.js';
+import { updateItemCellDisplay, updateLabelLanguageIndicators } from '../reconciliation/ui/reconciliation-table.js';
 import { getMockItemsData, getMockMappingData } from '../data/mock-data.js';
 import { showMessage } from '../ui/components.js';
 import {
@@ -176,10 +176,12 @@ export function setupReconciliationStep(state) {
     const reconciliationProgressFill = document.getElementById('reconciliation-progress-fill');
     const reconciliationProgressDetails = document.getElementById('reconciliation-progress-details');
     const reconcileNextBtn = document.getElementById('reconcile-next');
+    const reviewFilter = document.getElementById('show-needs-review');
+    const reviewFilterEmpty = document.getElementById('review-filter-empty');
+    const reconciliationValues = document.getElementById('reconciliation-values');
     const proceedToDesignerBtn = document.getElementById('proceed-to-designer');
     const testReconciliationModelBtn = document.getElementById('test-reconciliation-model');
     const defaultLabelLanguageSelect = document.getElementById('default-label-language');
-    const applyLabelLanguageBtn = document.getElementById('apply-label-language');
     
     // Debug DOM element initialization
     
@@ -234,7 +236,6 @@ export function setupReconciliationStep(state) {
             storeEmptyMatches,
             updateCellLoadingState,
             updateCellDisplayAsNoMatches,
-            updateCellDisplayWithMatch,
             updateProceedButton,
             reconciliationData,
             state
@@ -368,6 +369,11 @@ export function setupReconciliationStep(state) {
             modules.reconcileNextUnprocessedCell();
         });
     }
+
+    reviewFilter?.addEventListener('change', () => {
+        reconciliationValues.classList.toggle('needs-review-only', reviewFilter.checked);
+        renderReconciliationProgress();
+    });
     
     // Test reconciliation model button for debugging
     if (testReconciliationModelBtn) {
@@ -376,25 +382,14 @@ export function setupReconciliationStep(state) {
         });
     }
 
-    if (applyLabelLanguageBtn && defaultLabelLanguageSelect) {
-        applyLabelLanguageBtn.addEventListener('click', () => {
-            const selectedOption = defaultLabelLanguageSelect.selectedOptions[0];
-            const languageCode = selectedOption?.value;
-
-            if (!languageCode) {
-                showMessage('Choose a language before applying it to labels.', 'warning');
-                return;
-            }
-
-            const languageLabel = selectedOption.dataset.label || selectedOption.textContent.replace(/\s*\(.+\)\s*$/, '');
-            localStorage.setItem('reconciliation_last_language', JSON.stringify({
-                code: languageCode,
-                label: languageLabel
-            }));
-
-            showMessage(`Label language set to ${languageLabel}. Label modals will prefill this language.`, 'success');
-        });
-    }
+    defaultLabelLanguageSelect?.addEventListener('change', () => {
+        const selectedOption = defaultLabelLanguageSelect.selectedOptions[0];
+        const language = selectedOption?.value
+            ? { code: selectedOption.value, label: selectedOption.dataset.label }
+            : null;
+        state.updateState('labelLanguage', language);
+        updateLabelLanguageIndicators(reconciliationRows, language);
+    });
 
     function renderReconciliationProgress(progress = state.getState().reconciliationProgress || {}) {
         if (!reconciliationProgressPanel || !reconciliationProgressSummary || !reconciliationProgressPercent ||
@@ -409,6 +404,8 @@ export function setupReconciliationStep(state) {
         const resolved = completed + skipped;
         const percent = total > 0 ? Math.round((resolved / total) * 100) : 0;
         const remaining = total > resolved ? total - resolved : 0;
+        if (reconcileNextBtn) reconcileNextBtn.disabled = remaining === 0;
+        if (reviewFilterEmpty) reviewFilterEmpty.hidden = !reviewFilter?.checked || remaining !== 0 || total === 0;
 
         if (total === 0) {
             reconciliationProgressSummary.textContent = '0 of 0 values reviewed';
@@ -521,6 +518,9 @@ export function setupReconciliationStep(state) {
      */
     async function initializeReconciliation() {
         const currentState = state.getState();
+        if (defaultLabelLanguageSelect) {
+            defaultLabelLanguageSelect.value = currentState.labelLanguage?.code || '';
+        }
         
         // Validate reconciliation requirements
         const validation = modules.validateReconciliationRequirements(currentState);

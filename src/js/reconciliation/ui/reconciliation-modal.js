@@ -11,7 +11,7 @@
 
 import { createElement } from '../../ui/components.js';
 import { getOmekaFieldFriendlyName } from '../../mapping/core/data-analyzer.js';
-import { getValueCandidates } from '../../mapping/core/value-parts.js';
+import { getOmekaRecordTitle } from '../../mapping/core/value-parts.js';
 import { isExternalIdentifierProperty } from '../../utils/identifier-detection.js';
 import { searchWikidataItems as searchWikidataItemsByName } from '../../utils/wikidata-search.js';
 import { createReconciliationSourceLink } from './reconciliation-display.js';
@@ -23,12 +23,7 @@ import {
     createFallbackModal
 } from './modals/modal-factory.js';
 
-function getRecordTitle(item) {
-    const title = getValueCandidates(item?.['o:title'] || item?.['dcterms:title'] || item?.display_title || item?.title);
-    return title.labelValue || title.literalValue;
-}
-
-function createModalContextBanner(itemId, property, valueIndex, value, keyObjOrManualProp, mappingId, valueDetail) {
+function createModalContextBanner(itemId, property, valueIndex, value, keyObjOrManualProp, mappingId, valueDetail, dataType) {
     const keyName = keyObjOrManualProp?.key || property;
     const fieldLabel = keyObjOrManualProp?.key
         ? getOmekaFieldFriendlyName(keyObjOrManualProp, keyName)
@@ -68,9 +63,10 @@ function createModalContextBanner(itemId, property, valueIndex, value, keyObjOrM
     }
     banner.appendChild(valueContext);
 
-    banner.appendChild(createElement('div', {
-        className: 'reconciliation-modal-context__shortcuts'
-    }, 'Shortcuts: click a result or press its number (1-9) to choose it; I skips this value.'));
+    const shortcuts = dataType === 'wikibase-item'
+        ? 'Enter uses a single suggestion. Press 1–9 to choose among suggestions or I to skip.'
+        : 'Enter confirms. Use Ctrl+Enter or ⌘+Enter while editing a text area.';
+    banner.appendChild(createElement('div', { className: 'reconciliation-modal-context__shortcuts' }, shortcuts));
 
     return banner;
 }
@@ -121,11 +117,30 @@ function setupReconciliationKeyboardShortcuts(controller) {
     });
 
     document.addEventListener('keydown', event => {
-        if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) {
+        if (event.defaultPrevented || event.isComposing || event.altKey) {
             return;
         }
 
         const target = event.target;
+        if (event.key === 'Enter' && !event.shiftKey && !event.repeat) {
+            const editing = event.ctrlKey || event.metaKey;
+            if (!editing && target instanceof HTMLElement &&
+                target.closest('#modal-container') &&
+                target.matches('button, a[href], textarea, select, [contenteditable="true"], #wikidata-search, #language-search')) {
+                return;
+            }
+
+            const confirm = document.querySelector('#modal-content #confirm-btn:enabled');
+            const matchCards = getVisibleMatchCards();
+            const action = confirm || (matchCards.length === 1 ? matchCards[0] : null);
+            event.preventDefault();
+            if (action) {
+                action.click();
+            }
+            return;
+        }
+
+        if (event.ctrlKey || event.metaKey) return;
         if (target instanceof HTMLElement
             && target.matches('input, textarea, select, [contenteditable="true"]')) {
             return;
@@ -1108,7 +1123,7 @@ export function createOpenReconciliationModalFactory(dependencies) {
         const reconciliationData = currentState.reconciliationData || currentState.reconciliation?.data || {};
         const propertyEntry = reconciliationData[itemId]?.properties?.[mappingId];
         const valueDetail = propertyEntry?.originalValueDetails?.[valueIndex];
-        const recordTitle = getRecordTitle(reconciliationData[itemId]?.originalData);
+        const recordTitle = getOmekaRecordTitle(reconciliationData[itemId]?.originalData);
         const itemLookup = valueDetail?.itemLookup;
         window.currentModalContext.itemLookup = itemLookup;
 
@@ -1123,7 +1138,7 @@ export function createOpenReconciliationModalFactory(dependencies) {
         // Create modal content
         const modalElement = createReconciliationModal(itemId, property, valueIndex, value, keyObjOrManualProp?.property, existingMatches, state, mappingId);
         modalElement.insertBefore(
-            createModalContextBanner(itemId, property, valueIndex, value, keyObjOrManualProp, mappingId, valueDetail),
+            createModalContextBanner(itemId, property, valueIndex, value, keyObjOrManualProp, mappingId, valueDetail, dataType),
             modalElement.firstChild
         );
 

@@ -8,16 +8,21 @@ import { detectPropertyType, getInputFieldConfig, standardizeDateInput } from '.
 import { isDateValue, tryReconciliationApi, tryDirectWikidataSearch } from './entity-matcher.js';
 import { resolveItemCandidates } from '../../utils/identifier-resolver.js';
 import { isWebUrl } from '../../mapping/core/value-parts.js';
+import { showMessage } from '../../ui/components.js';
 
 async function findBatchMatches(job) {
     const { itemLookup, value, propertyMetadata, property } = job;
-    const { matches: exactMatches } = await resolveItemCandidates(itemLookup);
-    if (exactMatches.length) return exactMatches;
+    const exact = await resolveItemCandidates(itemLookup);
+    if (exact.matches.length) {
+        return exact.incomplete ? exact.matches.map(match => ({ ...match, bulkReviewOnly: true })) : exact.matches;
+    }
     if (isWebUrl(value)) return [];
 
     let matches = await tryReconciliationApi(value, getResolvedPropertyObject(propertyMetadata) || property, []);
     if (!matches?.length) matches = await tryDirectWikidataSearch(value);
-    return itemLookup ? matches?.map(match => ({ ...match, requiresReview: true })) : matches;
+    return itemLookup ? matches?.map(match => ({
+        ...match, requiresReview: true, bulkReviewOnly: exact.status === 'unavailable'
+    })) : matches;
 }
 
 function getResolvedPropertyObject(propertyMetadata) {
@@ -378,51 +383,7 @@ export function createBatchAutoAcceptanceProcessor(dependencies) {
 }
 
 /**
- * Update button state with visual feedback
- */
-function updateButtonState(button, state) {
-    if (!button) return;
-    
-    button.dataset.status = state;
-    const textSpan = button.querySelector('span');
-    const setButtonText = text => {
-        if (textSpan) {
-            textSpan.textContent = text;
-        } else {
-            button.textContent = text;
-        }
-    };
-    
-    switch (state) {
-        case 'processing':
-            setButtonText('Processing...');
-            button.disabled = true;
-            break;
-        case 'completed':
-            setButtonText('Reconciled');
-            button.disabled = false;
-            setTimeout(() => {
-                setButtonText('Reconcile field');
-                button.dataset.status = 'ready';
-            }, 2000);
-            break;
-        case 'error':
-            setButtonText('Retry field');
-            button.disabled = false;
-            break;
-        case 'ready':
-        default:
-            setButtonText('Reconcile field');
-            button.disabled = false;
-            break;
-    }
-}
-
-/**
- * Create column-specific reconciliation processor
- * Factory function that creates a processor for reconciling all values in a single column
- * @param {Object} dependencies - Dependency injection object containing required functions
- * @returns {Function} Column reconciliation processor function
+ * Reconcile a field or confirm values with just one available result.
  */
 export function createColumnReconciliationProcessor(dependencies) {
     const {
@@ -432,144 +393,102 @@ export function createColumnReconciliationProcessor(dependencies) {
         storeEmptyMatches,
         updateCellLoadingState,
         updateCellDisplayAsNoMatches,
-        updateCellDisplayWithMatch,
         updateProceedButton,
         reconciliationData,
         state
     } = dependencies;
+    const activeMappings = new Set();
+    const isSettled = entry => ['reconciled', 'skipped', 'no-item'].includes(entry?.status);
 
-    return async function reconcileColumn(property, keyObj, data) {
+    return async function reconcileColumn(property, keyObj, data, { confirmSingle = false, button } = {}) {
         const mappingId = keyObj?.mappingId || property;
-        const button = document.querySelector(`[data-mapping-id="${mappingId}"] .reconcile-column-btn`);
+        if (activeMappings.has(mappingId)) return;
+        activeMappings.add(mappingId);
 
-        // Update button state to processing
-        updateButtonState(button, 'processing');
-
+        const buttons = [...(button?.parentElement?.querySelectorAll('button') || [])];
+        const initialText = button?.textContent;
+        buttons.forEach(control => { control.disabled = true; });
+        if (button) button.textContent = confirmSingle ? 'Confirming…' : 'Searching…';
         try {
-
-            // Filter jobs for this column only
-            const columnJobs = [];
-            data.forEach((item, index) => {
+            const isLabel = keyObj?.property?.id === 'label';
+            const defaultLanguage = isLabel ? state.getState().labelLanguage : null;
+            const jobs = data.flatMap((item, index) => {
                 const itemId = `item-${index}`;
-                const values = extractPropertyValueDetails(item, keyObj, state);
+                return extractPropertyValueDetails(item, keyObj, state).map((detail, valueIndex) => ({
+                    ...detail, itemId, mappingId, property, propertyMetadata: keyObj?.property || keyObj, valueIndex
+                }));
+            }).filter(job => job.value?.trim());
 
-                values.forEach(({ value, itemLookup }, valueIndex) => {
-                    if (value && value.trim()) {
-                        columnJobs.push({
-                            itemId,
-                            property,
-                            mappingId,  // NEW: Add mappingId to job
-                            propertyMetadata: keyObj?.property || keyObj || null,
-                            valueIndex,
-                            value,
-                            itemLookup,
-                            keyObj
+            const getEntry = job => reconciliationData[job.itemId]?.properties?.[mappingId]?.reconciled?.[job.valueIndex];
+            const pending = jobs.filter(job => !isSettled(getEntry(job)));
+            let confirmed = 0;
+            for (let i = 0; i < pending.length; i += 5) {
+                await Promise.all(pending.slice(i, i + 5).map(async job => {
+                    const { itemId, valueIndex, value, language } = job;
+                    if (isSettled(getEntry(job))) return;
+                    const cellInfo = { itemId, property, mappingId, valueIndex };
+                    if (isLabel) {
+                        const code = language || defaultLanguage?.code;
+                        if (!code) return;
+                        markCellAsReconciled(cellInfo, {
+                            type: 'custom', datatype: 'monolingualtext', value, language: code,
+                            languageLabel: language || defaultLanguage?.label || code
                         });
+                        confirmed++;
+                        return;
                     }
-                });
-            });
-            
-            
-            if (columnJobs.length === 0) {
-                updateButtonState(button, 'completed');
-                return;
-            }
-            
-            // Process reconciliation for column with progress feedback
-            let processedCount = 0;
-            let autoAcceptedCount = 0;
-            let errorCount = 0;
-            
-            // Process jobs in smaller batches to provide better progress feedback
-            const batchSize = 5;
-            for (let i = 0; i < columnJobs.length; i += batchSize) {
-                const batch = columnJobs.slice(i, Math.min(i + batchSize, columnJobs.length));
-                
-                const batchPromises = batch.map(async (job) => {
-                    try {
-                        // Set loading state
-                        updateCellLoadingState(job.itemId, job.mappingId, job.valueIndex, true);
 
-                        const matches = await findBatchMatches(job);
-                        
-                        if (matches && matches.length > 0) {
-                            const bestMatch = matches[0];
-                            
-                            // Auto-accept 100% confidence matches
-                            if (bestMatch.score >= 100 && !bestMatch.requiresReview) {
-                                const autoAcceptResult = {
-                                    type: 'wikidata',
-                                    id: bestMatch.id,
-                                    label: bestMatch.name,
-                                    description: bestMatch.description,
+                    try {
+                        updateCellLoadingState(itemId, mappingId, valueIndex, true);
+                        const stored = getEntry(job)?.matches;
+                        const matches = confirmSingle && stored?.length ? stored : await findBatchMatches(job);
+                        if (isSettled(getEntry(job))) return;
+                        const bestMatch = matches?.[0];
+
+                        const shouldConfirm = confirmSingle
+                            ? matches?.length === 1 && !bestMatch.bulkReviewOnly
+                            : bestMatch?.score >= 100 && !bestMatch.requiresReview;
+                        if (shouldConfirm) {
+                            markCellAsReconciled(cellInfo, {
+                                type: 'wikidata', id: bestMatch.id, label: bestMatch.label || bestMatch.name,
+                                description: bestMatch.description,
+                                ...(!confirmSingle && {
                                     qualifiers: {
                                         autoAccepted: true,
                                         reason: '100% confidence match',
                                         score: bestMatch.score
                                     }
-                                };
-                                
-                                markCellAsReconciled(
-                                    { itemId: job.itemId, property: job.property, mappingId: job.mappingId, valueIndex: job.valueIndex },
-                                    autoAcceptResult
-                                );
-                                autoAcceptedCount++;
-                            } else {
-                                // Store matches for manual review
-                                storeAllMatches(
-                                    { itemId: job.itemId, property: job.property, mappingId: job.mappingId, valueIndex: job.valueIndex },
-                                    matches,
-                                    bestMatch
-                                );
-                                updateCellDisplayWithMatch(job.itemId, job.mappingId, job.valueIndex, bestMatch);
-                            }
+                                })
+                            });
+                            confirmed++;
+                        } else if (bestMatch) {
+                            storeAllMatches(cellInfo, matches, bestMatch);
                         } else {
-                            // No matches found
-                            storeEmptyMatches({ itemId: job.itemId, property: job.property, mappingId: job.mappingId, valueIndex: job.valueIndex });
-                            updateCellDisplayAsNoMatches(job.itemId, job.mappingId, job.valueIndex);
+                            storeEmptyMatches(cellInfo);
+                            updateCellDisplayAsNoMatches(itemId, mappingId, valueIndex);
                         }
-
-                        processedCount++;
-
                     } catch (error) {
-                        console.error(`Error reconciling ${job.property} value "${job.value}":`, error);
-
-                        // Store error information
-                        const errorInfo = {
-                            message: error.message,
-                            timestamp: new Date().toISOString(),
-                            retryable: isRetryableError(error)
-                        };
-
+                        if (isSettled(getEntry(job))) return;
+                        const errorInfo = { message: error.message, timestamp: Date.now(), retryable: isRetryableError(error) };
                         storeReconciliationError(job, errorInfo, reconciliationData);
-                        updateCellDisplayWithError(job.itemId, job.mappingId, job.valueIndex, errorInfo);
-                        errorCount++;
+                        updateCellDisplayWithError(itemId, mappingId, valueIndex, errorInfo);
                     } finally {
-                        // Remove loading state
-                        updateCellLoadingState(job.itemId, job.mappingId, job.valueIndex, false);
+                        updateCellLoadingState(itemId, mappingId, valueIndex, false);
                     }
-                });
-                
-                // Wait for batch to complete
-                await Promise.all(batchPromises);
-                
-                // Add delay between batches to prevent API rate limiting
-                if (i + batchSize < columnJobs.length) {
-                    await new Promise(resolve => setTimeout(resolve, 100));
-                }
+                }));
             }
-            
-            // Log completion stats
-            
-            // Update button state to completed
-            updateButtonState(button, 'completed');
-            
-            // Update proceed button state
+            if (confirmSingle) {
+                const remaining = pending.filter(job => !isSettled(getEntry(job))).length;
+                showMessage(`${confirmed} confirmed · ${remaining} left to review`, confirmed ? 'success' : 'info');
+            }
             updateProceedButton();
-            
         } catch (error) {
-            console.error(`Fatal error reconciling column ${property}:`, error);
-            updateButtonState(button, 'error');
+            console.error('Unable to complete field reconciliation:', error);
+            showMessage('Field review could not finish. Try again or review the remaining values individually.', 'error');
+        } finally {
+            activeMappings.delete(mappingId);
+            buttons.forEach(control => { control.disabled = false; });
+            if (button) button.textContent = initialText;
         }
     };
 }

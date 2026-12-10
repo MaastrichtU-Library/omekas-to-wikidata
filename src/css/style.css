@@ -3150,6 +3150,11 @@ pre.sample-value {
     padding: 0.1rem 0.45rem;
 }
 
+.property-language-indicator--selected {
+    color: #204766;
+    background: #e7f2fc;
+}
+
 .property-qid-link {
     color: var(--primary-color);
     text-decoration: none;
@@ -8058,6 +8063,12 @@ a.match-qid-inline:focus-visible {
     line-height: var(--reconciliation-line-height);
 }
 
+.reconcile-button-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
 .extraction-mode-help {
     margin-top: 0.45rem;
     color: #486581;
@@ -8206,4 +8217,129 @@ a.match-qid-inline:focus-visible {
     color: #435b73;
     font-size: 0.78rem;
     overflow-wrap: anywhere;
+}
+
+.sample-start {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.15rem;
+    padding: 0.8rem 1rem;
+    border: 1px solid #d5e6f4;
+    border-radius: 6px;
+    background: #f3f8fd;
+}
+
+.sample-start span {
+    display: block;
+    color: #435b73;
+}
+
+.input-advanced {
+    margin-block: 0.8rem;
+}
+
+.input-advanced summary {
+    cursor: pointer;
+    color: #174f86;
+    font-weight: 600;
+}
+
+.input-advanced summary span {
+    margin-left: 0.5rem;
+    color: #52606d;
+    font-weight: 400;
+}
+
+.suggested-mapping-label {
+    padding: 0.15rem 0.4rem;
+    border-radius: 4px;
+    background: #edf4fa;
+    color: #36516e;
+    font-size: 0.8rem;
+}
+
+.suggested-mapping-help {
+    border-inline-start: 2px solid #9bb7d5;
+    padding-inline-start: 0.6rem;
+    color: #435b73;
+    font-size: 0.9rem;
+}
+
+.reconciliation-review-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.8rem;
+    margin-block: 0.75rem;
+}
+
+.needs-review-only .property-value:is([data-status="reconciled"], [data-status="skipped"], [data-status="no-item"]),
+.needs-review-only .reconciliation-row:not(:has(.property-value:not([data-status="reconciled"], [data-status="skipped"], [data-status="no-item"]))) {
+    display: none;
+}
+
+.item-header-title {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.item-header-actions,
+.reference-assignment-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.item-header-actions {
+    justify-content: center;
+    font-size: 0.8rem;
+    font-weight: 400;
+}
+
+.wikidata-match-item .use-wikidata-item {
+    flex-shrink: 0;
+    align-self: center;
+    margin-left: 0.65rem;
+    min-height: 0;
+    padding: 0.35rem 0.55rem;
+    font-size: 0.825rem;
+}
+
+.assign-selected-references {
+    min-height: 0;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.85rem;
+}
+
+.export-summary {
+    margin-block: 1rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid #d8e2ee;
+    border-radius: 6px;
+    background: #f7fbff;
+}
+
+.export-summary h4 {
+    margin: 0 0 0.7rem;
+}
+
+.export-summary dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0.65rem;
+    margin: 0;
+}
+
+.export-summary dt {
+    color: #435b73;
+    font-size: 0.83rem;
+}
+
+.export-summary dd {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 700;
 }

@@ -43,6 +43,9 @@ test.describe('Step 1 - Input Tests @input', () => {
     });
 
     test('API parameter controls stay in sync with the URL field', async ({ page }) => {
+      await page.waitForFunction(() => window.debugState);
+      await expect(app.input.apiOwnerIdInput).toBeHidden();
+      await page.locator('#input-advanced summary').click();
       await expect(app.input.apiPageInput).toHaveValue('1');
       await expect(app.input.apiPerPageInput).toHaveValue('25');
       await expect(app.page.locator('legend')).toContainText(['Collection Scope', 'Pagination']);

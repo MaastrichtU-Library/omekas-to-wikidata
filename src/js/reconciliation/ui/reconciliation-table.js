@@ -9,6 +9,7 @@
 import { createElement } from '../../ui/components.js';
 import { combineAndSortProperties, extractPropertyValues, extractPropertyValueDetails } from '../core/reconciliation-data.js';
 import { getOmekaFieldFriendlyName } from '../../mapping/core/data-analyzer.js';
+import { getOmekaRecordTitle } from '../../mapping/core/value-parts.js';
 import { createReconciliationSourceLink } from './reconciliation-display.js';
 
 const KNOWN_WIKIBASE_ITEM_PROPERTIES = new Set([
@@ -24,18 +25,30 @@ function isWikibaseItemMapping(mapping) {
         || KNOWN_WIKIBASE_ITEM_PROPERTIES.has(property.id);
 }
 
+export function updateLabelLanguageIndicators(rows, language) {
+    rows?.querySelectorAll('[data-label-language]').forEach(indicator => {
+        indicator.textContent = language ? `Default language · ${language.label} (${language.code})` : 'Language required';
+        indicator.classList.toggle('property-language-indicator--selected', Boolean(language));
+    });
+}
+
 /**
  * Create item cell content with link button
  * @param {string} itemId - Item ID (e.g., 'item-0')
  * @param {number} itemNumber - Item number for display (e.g., 1)
  * @param {string|null} linkedQid - Linked Wikidata QID if any
+ * @param {string|null} recordTitle - Omeka title to display in the column header
  * @returns {HTMLElement} Item cell content
  */
-function createItemCellContent(itemId, itemNumber, linkedQid = null) {
+function createItemCellContent(itemId, itemNumber, linkedQid = null, recordTitle = null) {
     const container = createElement('div', {
         className: 'item-cell-content',
         dataset: { itemId: itemId }
     });
+    if (recordTitle) {
+        container.appendChild(createElement('span', { className: 'item-header-title', title: recordTitle }, recordTitle));
+    }
+    const actions = createElement('div', { className: 'item-header-actions' });
 
     if (linkedQid) {
         // Display linked QID with unlink button
@@ -57,9 +70,7 @@ function createItemCellContent(itemId, itemNumber, linkedQid = null) {
             }
         }, '×');
 
-        container.appendChild(qidLink);
-        container.appendChild(document.createTextNode(' '));
-        container.appendChild(unlinkBtn);
+        actions.append(qidLink, unlinkBtn);
     } else {
         // Display "new item N" with link button
         const itemText = createElement('span', {
@@ -77,11 +88,9 @@ function createItemCellContent(itemId, itemNumber, linkedQid = null) {
             }
         }, '🔗');
 
-        container.appendChild(itemText);
-        container.appendChild(document.createTextNode(' '));
-        container.appendChild(linkBtn);
+        actions.append(itemText, linkBtn);
     }
-
+    container.appendChild(actions);
     return container;
 }
 
@@ -100,7 +109,7 @@ export function updateItemCellDisplay(itemId, itemNumber, linkedQid = null) {
     itemCell.innerHTML = '';
 
     // Add new content
-    const content = createItemCellContent(itemId, itemNumber, linkedQid);
+    const content = createItemCellContent(itemId, itemNumber, linkedQid, itemCell.dataset.recordTitle);
     itemCell.appendChild(content);
 }
 
@@ -526,6 +535,45 @@ export function createReconciliationTableFactory(dependencies) {
         table.insertBefore(colgroup, table.firstChild);
     }
 
+    function appendFieldReviewActions(header, keyObj, keyName, data) {
+        const isItem = isWikibaseItemMapping(keyObj);
+        const isLabel = keyObj.property?.id === 'label';
+        if (!isItem && !isLabel) return;
+
+        const actions = createElement('div', { className: 'reconcile-button-container' });
+        if (isItem) {
+            actions.appendChild(createElement('button', {
+                type: 'button',
+                className: 'button button--secondary reconcile-column-btn',
+                onClick: event => {
+                    event.stopPropagation();
+                    void reconcileColumn(keyName, keyObj, data, { button: event.currentTarget });
+                }
+            }, 'Reconcile field'));
+        }
+        actions.appendChild(createElement('button', {
+            type: 'button',
+            className: 'button button--secondary confirm-column-btn',
+            title: isLabel ? 'Use the imported or default language for each label' : 'Confirm values that have one suggestion',
+            onClick: event => {
+                event.stopPropagation();
+                void reconcileColumn(keyName, keyObj, data, { confirmSingle: true, button: event.currentTarget });
+            }
+        }, 'Confirm all'));
+        header.appendChild(actions);
+    }
+
+    function appendLanguageIndicator(row, property) {
+        if (property?.datatype !== 'monolingualtext') return;
+        const isLabel = property.id === 'label';
+        row.appendChild(createElement('span', {
+            className: 'property-language-indicator',
+            ...(isLabel && { 'data-label-language': '', 'aria-live': 'polite' }),
+            title: isLabel ? 'The default fills in missing label languages.' : 'This Wikidata property expects text with a language code.'
+        }, 'Language required'));
+        if (isLabel) updateLabelLanguageIndicators(row, state.getState().labelLanguage);
+    }
+
     function createMappedFieldHeaderContent(keyObj, keyName, data) {
         const headerContent = createElement('div', {
             className: 'property-header-content property-header-content--row'
@@ -569,35 +617,12 @@ export function createReconciliationTableFactory(dependencies) {
         mappedRow.appendChild(qidLink);
         mappedRow.appendChild(document.createTextNode(')'));
 
-        if (keyObj.property.datatype === 'monolingualtext') {
-            mappedRow.appendChild(createElement('span', {
-                className: 'property-language-indicator',
-                title: 'This Wikidata property expects text with a language code.'
-            }, ' Language required'));
-        }
+        appendLanguageIndicator(mappedRow, keyObj.property);
 
         headerContent.appendChild(sourceRow);
         headerContent.appendChild(mappedRow);
 
-        if (isWikibaseItemMapping(keyObj)) {
-            const buttonContainer = createElement('div', {
-                className: 'reconcile-button-container'
-            });
-            const reconcileBtn = createElement('button', {
-                className: 'reconcile-column-btn',
-                title: `Reconcile all ${keyObj.property.label} values`,
-                dataset: {
-                    property: keyName,
-                    status: 'ready'
-                }
-            }, 'Reconcile field');
-            reconcileBtn.addEventListener('click', async (e) => {
-                e.stopPropagation();
-                await reconcileColumn(keyName, keyObj, data);
-            });
-            buttonContainer.appendChild(reconcileBtn);
-            headerContent.appendChild(buttonContainer);
-        }
+        appendFieldReviewActions(headerContent, keyObj, keyName, data);
 
         return headerContent;
     }
@@ -639,36 +664,12 @@ export function createReconciliationTableFactory(dependencies) {
             }, ' *'));
         }
 
-        if (manualProp.property?.datatype === 'monolingualtext') {
-            mappedRow.appendChild(createElement('span', {
-                className: 'property-language-indicator',
-                title: 'This Wikidata property expects text with a language code.'
-            }, ' Language required'));
-        }
+        appendLanguageIndicator(mappedRow, manualProp.property);
 
         headerContent.appendChild(sourceRow);
         headerContent.appendChild(mappedRow);
 
-        if (isWikibaseItemMapping(manualProp)) {
-            const buttonContainer = createElement('div', {
-                className: 'reconcile-button-container'
-            });
-            const reconcileBtn = createElement('button', {
-                className: 'reconcile-column-btn',
-                title: `Reconcile all ${manualProp.property.label} values`,
-                dataset: {
-                    property: manualProp.property.id,
-                    status: 'ready',
-                    isManual: 'true'
-                }
-            }, 'Reconcile field');
-            reconcileBtn.addEventListener('click', async (e) => {
-                e.stopPropagation();
-                await reconcileColumn(manualProp.property.id, manualProp, data);
-            });
-            buttonContainer.appendChild(reconcileBtn);
-            headerContent.appendChild(buttonContainer);
-        }
+        appendFieldReviewActions(headerContent, manualProp, manualProp.property.id, data);
 
         return headerContent;
     }
@@ -696,11 +697,12 @@ export function createReconciliationTableFactory(dependencies) {
             data.forEach((item, index) => {
                 const itemId = `item-${index}`;
                 const linkedQid = state.getLinkedItem ? state.getLinkedItem(itemId) : null;
+                const recordTitle = getOmekaRecordTitle(item);
                 const itemHeader = createElement('th', {
                     className: 'item-header',
-                    dataset: { itemId }
+                    dataset: { itemId, recordTitle: recordTitle || '' }
                 });
-                itemHeader.appendChild(createItemCellContent(itemId, index + 1, linkedQid));
+                itemHeader.appendChild(createItemCellContent(itemId, index + 1, linkedQid, recordTitle));
                 propertyHeaders.appendChild(itemHeader);
             });
         }

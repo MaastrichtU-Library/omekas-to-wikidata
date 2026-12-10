@@ -10,11 +10,11 @@ The tool helps prepare data; review every proposed Wikidata match and the final 
 
 ## 1. Input
 
-Enter an Omeka S `/api/items` URL, then fetch the data. The tool first tries a direct request and uses CORS fallbacks when the Omeka server does not permit browser access.
+Select **Try a sample** to practice with two built-in records, or enter an Omeka S `/api/items` URL and fetch your data. The tool first tries a direct request and uses CORS fallbacks when the Omeka server does not permit browser access.
 
 ### Scope and pagination
 
-Use a collection scope to work with a defined group of items:
+Open **Advanced** to change the page or work with a defined group of items:
 
 - `resource_template_id`: items using one resource template.
 - `item_set_id`: items in one item set.
@@ -47,6 +47,8 @@ These four mappings have fixed Wikidata destinations, so their dialogs focus on 
 
 For every other field, choose the Wikidata property that describes the intended statement. The Entity Schema panel can keep required and optional properties visible while you map. Treat its suggestions as guidance: a source term such as `schema:provider` may mean a collection, publisher, or another relationship depending on the collection's data model.
 
+Use **Review mapping** on a suggested identifier mapping to see why it was chosen and keep it or select another property. Choose an external-ID property to store the identifier. Choose an item-valued property to use the identifier as evidence for finding a Wikidata item.
+
 The field list shows the Omeka template label prominently and the technical property term underneath. Search works with either name.
 
 ### Mixed values: segments and sources
@@ -78,7 +80,7 @@ Use transformations only when an imported value needs a predictable adjustment b
 
 ## 3. Reconciliation
 
-Reconciliation turns mapped values into Wikidata-ready values. The table keeps mapped fields vertical and items horizontal, in the same field order as Mapping. Label and Instance of remain first.
+Reconciliation turns mapped values into Wikidata-ready values. The table shows mapped fields down the left and Omeka record titles across the top. Select **Show only values that need review** to focus on unresolved values, or select **Review next value** to open the next one.
 
 Each value shows a source badge, for example `Literal`, `ValueSuggest: VIAF`, or `Wikidata`. This explains which part of the Omeka value is being reconciled without exposing raw implementation details.
 
@@ -86,7 +88,7 @@ Each value shows a source badge, for example `Literal`, `ValueSuggest: VIAF`, or
 
 - The modal starts with the Omeka record title, followed by the value position, Omeka field, Wikidata property, and original value and link.
 - Check the identifier next to an exact lookup or the search term shown on a name or text candidate before selecting it.
-- Click a suggested result to select it. Exact identifier matches and direct QIDs stay open for review when you reconcile a field in bulk.
+- Select **Use this item** on the candidate you want. Press **Enter** to accept a single candidate or confirm a valid value. In a text area, use **Ctrl+Enter** or **⌘+Enter** to confirm.
 - Click a QID to open that item in Wikidata for verification.
 - Source URLs stay clickable below the reconciliation value and in the review dialog. Use them to verify the original record while reviewing an extracted ID or a Wikidata match.
 - Press `1` to `9` to select the matching visible result by its number.
@@ -95,19 +97,23 @@ Each value shows a source badge, for example `Literal`, `ValueSuggest: VIAF`, or
 
 Both single-value and field reconciliation try the original label and a cleaned name when the label looks like a personal name. For example, `Strindberg, August (1849–1912)` is also searched as `August Strindberg`. Cleaned-name candidates appear first for review, and duplicate QIDs appear once.
 
-Choose a default label language when the imported labels share one language. You can return to Mapping to add, ignore, or adjust fields; unchanged reconciled rows are retained, while changed mappings are refreshed.
+Use **Confirm all** on a mapped item row to accept values with a single available candidate. Values with multiple candidates or no candidate stay open for review.
+
+Select **Default label language** to fill in missing languages. Your choice appears at the start of the Label row. Use **Confirm all** on that row to confirm labels that have an imported or default language. Imported and already confirmed languages are preserved.
+
+You can return to Mapping to add, ignore, or adjust fields. Reconciliation keeps the decisions for unchanged mappings.
 
 ## 4. References
 
 Wikidata statements should state where the information came from. This step detects useful source links, including Omeka item URLs, OCLC WorldCat links, ARK identifiers, and compatible `sameAs` links.
 
-Assign detected reference types to the mapped properties they support. Add a custom reference when the collection uses another stable source URL. Keep this step lightweight: it adds evidence to the statements produced by the Mapping and Reconciliation work rather than acting as a separate item designer.
+Mark the sources you want as **Selected for assignment**, then choose **Assign selected** for each property. The assigned count shows how many source URLs are available for that property. Open the count to manage its sources individually. Add a custom reference when the collection uses another stable source URL.
 
 ## 5. Export
 
 Export generates QuickStatements from the imported data, mappings, reconciliation decisions, and assigned references. The export performs a final format check, but resolve validation warnings in Reconciliation whenever possible.
 
-Review the generated text, then copy it, download it, or open QuickStatements. Start with a small, representative batch or the Wikidata sandbox before applying a larger import.
+Review the proposed item creations, updates, skipped values, and statements with references before inspecting the generated text. Copy or download the batch, or select **Open batch in QuickStatements** to review and run it there. Start with a small, representative batch or the Wikidata sandbox before applying a larger import.
 
 ## Practical Checklist
 

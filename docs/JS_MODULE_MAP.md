@@ -65,7 +65,7 @@ The application follows a **modular, event-driven architecture**:
 
 ### **input.js**
 - Purpose: Step 1 - Import data from Omeka S API
-- Key features: grouped Omeka API filters, default first-page pagination, scoped collection warnings, manual JSON links and the option to fetch the selected items into the text box for review, resource template selection, and a top-of-page handoff to Mapping.
+- Key features: built-in practice sample, scope and pagination under Advanced, scoped collection warnings, both manual JSON import routes, resource template selection, and a handoff to Mapping.
 - Dependencies: utils/cors-proxy.js, data/mock-data.js
 
 ### **mapping.js**
@@ -75,17 +75,17 @@ The application follows a **modular, event-driven architecture**:
 
 ### **reconciliation.js**
 - Purpose: Step 3 - Match entities with Wikidata items
-- Key features: Batch processing, entity matching, progress tracking
+- Key features: Batch processing, entity matching, review filter and progress, and a per-project default label language
 - Dependencies: reconciliation/*, api/wikidata.js
 
 ### **step4.js**
 - Purpose: Step 4 - Detect and display reference links
-- Key features: Automatic reference detection, display with counts and examples
+- Key features: Automatic reference detection, display with counts and examples, and explicit source assignment per property
 - Dependencies: references/core/detector.js, references/ui/display.js, events.js
 
 ### **export.js**
 - Purpose: Step 5 - Generate QuickStatements for Wikidata import
-- Key features: QuickStatements generation, batch export
+- Key features: QuickStatements generation, batch export, and a summary counted from statements included in the batch
 - Dependencies: state.js, reconciliation data
 
 ## Feature Modules
@@ -101,7 +101,7 @@ The application follows a **modular, event-driven architecture**:
 
 **value-parts.js**
 - Purpose: Read original labels, literals, and links from Omeka values and recognize usable web URLs.
-- Key exports: `getValueCandidates()`, `getSourceUrl()`, `isWebUrl()`
+- Key exports: `getValueCandidates()`, `getSourceUrl()`, `isWebUrl()`, `getOmekaRecordTitle()`
 
 **value-resolution.js**
 - Purpose: Shared Omeka value profiling and extraction based on the Wikidata target datatype or saved override.
@@ -135,7 +135,7 @@ The application follows a **modular, event-driven architecture**:
 **mapping-lists.js**
 - Purpose: Manage mapping UI lists (non-linked, mapped, ignored)
 - Key exports: `populateLists()`, `moveKeyToCategory()`, `mapKeyToProperty()`
-- Features: Applies the active field ordering mode, refreshes mapped-key analyzer metadata from the current dataset, displays Omeka template labels next to technical keys, publishes mapping updates so Reconciliation refreshes immediately after field moves, and pins required Label/Instance of mappings while preventing duplicates
+- Features: Applies the active field ordering mode, refreshes mapped-key analyzer metadata, shows template labels next to technical keys, lets users review suggested identifier mappings, publishes mapping updates, and pins required Label and Instance of mappings.
 
 **transformation-ui.js**
 - Purpose: UI for transformation configuration
@@ -170,7 +170,7 @@ The application follows a **modular, event-driven architecture**:
 **batch-processor.js**
 - Purpose: Process reconciliation in batches
 - Key exports: `createBatchAutoAcceptanceProcessor()`, `createColumnReconciliationProcessor()`, `createNextUnprocessedCellReconciler()`
-- Features: Shares the exact identifier lookup with Mapping and single-value review. Exact candidates stay pending until reviewed.
+- Features: Shares identifier lookup with Mapping and single-value review. Confirm all accepts values with one available candidate and applies the imported or default language to unreviewed labels.
 
 **reconciliation-data.js**
 - Purpose: Manage reconciliation data and results
@@ -187,13 +187,13 @@ The application follows a **modular, event-driven architecture**:
 
 **reconciliation-table.js**
 - Purpose: Display reconciliation results in table
-- Key exports: `renderReconciliationTable()`, `updateTableRow()`, `updateItemCellDisplay()`
-- Features: Item cell with link button to link items to existing Wikidata items, source badges for literal/authority/Wikidata segments, explicit `colgroup` sizing for static item-column widths, header rows that show both technical Omeka keys and template labels, plus live table updates when custom reconciled values are edited
+- Key exports: `createReconciliationTableFactory()`, `updateItemCellDisplay()`, `updateLabelLanguageIndicators()`
+- Features: Shows record titles and Wikidata linking controls, source badges, Omeka field names, per-row review actions, and the selected default label language.
 
 **reconciliation-modal.js**
 - Purpose: Reconciliation configuration and details modal
 - Key exports: `openReconciliationModal()`, `displayMatchDetails()`
-- Features: Adds shared modal controls for applying a decision to identical values in the same mapped row, places that control in the modal context area, keeps it inline with its label, supports undoing an existing decision, and uses name-aware item lookup
+- Features: Shows the record title, progress, and original value, handles keyboard confirmation and numeric candidate shortcuts, and supports applying or undoing decisions in a mapped row.
 
 **reconciliation-display.js**
 - Purpose: Format and display reconciliation information
@@ -213,11 +213,12 @@ The application follows a **modular, event-driven architecture**:
 **wikidata-item-modal.js**
 - Purpose: Wikidata entity reconciliation modal interface
 - Key exports: `createWikidataItemModal()`, `initializeWikidataItemModal()`
-- Features: Shows clickable QIDs with exact identifier evidence or the actual search term that returned each candidate.
+- Features: Shows clickable QIDs with match evidence and a Use this item action for each candidate.
 
 **string-modal.js**
 - Purpose: String and monolingual text reconciliation modal interface
 - Key exports: `createStringModal()`, `initializeStringModal()`
+- Features: Prefills an unconfirmed label with its imported language or the project's default language.
 
 **time-modal.js**
 - Purpose: Point-in-time (date) reconciliation modal with precision detection
@@ -259,7 +260,7 @@ The application follows a **modular, event-driven architecture**:
 **display.js**
 - Purpose: Render reference detection results with counts, tooltips, and editing capabilities
 - Key exports: `renderReferencesSection()`, `createReferenceListItem()`, `createCustomReferenceListItem()`, `createTooltip()`
-- Features: Reference list with selection/ignore toggle, position-preserved custom replacements, base URL display
+- Features: Source selection with assignment controls and counts for each mapped property, position-preserved custom replacements, and base URL display.
 
 **custom-reference-modal.js**
 - Purpose: Modal interface for adding and editing custom references

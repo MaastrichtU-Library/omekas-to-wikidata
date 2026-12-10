@@ -22,7 +22,7 @@
  */
 import { eventSystem } from '../events.js';
 import { fetchWithCorsProxy, getCorsExplanation } from '../utils/cors-proxy.js';
-import { createButton, createElement } from '../ui/components.js';
+import { createButton, createElement, showMessage } from '../ui/components.js';
 
 function normalizeItems(data) {
     if (Array.isArray(data)) {
@@ -173,6 +173,7 @@ export function setupInputStep(state) {
     // const apiKeyInput = document.getElementById('api-key');
     // const paginationInput = document.getElementById('pagination');
     const fetchDataBtn = document.getElementById('fetch-data');
+    const trySampleBtn = document.getElementById('try-sample');
     const loadingIndicator = document.getElementById('loading');
     const dataStatus = document.getElementById('data-status');
     const viewRawJsonBtn = document.getElementById('view-raw-json');
@@ -192,6 +193,14 @@ export function setupInputStep(state) {
     const processManualJsonButton = document.getElementById('process-manual-json-button');
     const cancelManualJsonButton = document.getElementById('cancel-manual-json');
     let activeManualFetch = null;
+    let projectImportPending = false;
+
+    function setProjectImportPending(pending) {
+        projectImportPending = pending;
+        [trySampleBtn, fetchDataBtn, processManualJsonButton].forEach(button => {
+            if (button) button.disabled = pending;
+        });
+    }
 
     const apiParameterFields = [
         { input: document.getElementById('api-resource-template-id'), param: 'resource_template_id' },
@@ -599,6 +608,7 @@ export function setupInputStep(state) {
             lastUpdated: null
         }, false);
         state.updateState('reconciliationData', [], false);
+        state.updateState('labelLanguage', null, false);
         state.updateState('reconciliationProgress', { total: 0, completed: 0, skipped: 0, errors: 0 }, false);
         state.updateState('linkedItems', {}, false);
         state.updateState('references', {
@@ -760,10 +770,32 @@ export function setupInputStep(state) {
             }
         });
     }
+
+    trySampleBtn?.addEventListener('click', async () => {
+        if (projectImportPending) return;
+        setProjectImportPending(true);
+        try {
+            const response = await fetch(new URL('../../assets/test-data/first-run-omeka.json', import.meta.url));
+            if (!response.ok) throw new Error('Sample data could not be loaded.');
+            const data = await response.json();
+            if (!isValidOmekaResponse(data)) throw new Error('Sample data could not be read.');
+            if (!confirmProjectReplacement(apiUrlInput.value.trim())) return;
+
+            if (manualJsonArea.style.display === 'block') hideManualJsonInput();
+            state.updateState('resourceTemplates', [], false);
+            processSuccessfulData(data, 'sample');
+            dataStatus.scrollIntoView({ block: 'nearest' });
+        } catch (error) {
+            showMessage(error.message, 'error');
+        } finally {
+            setProjectImportPending(false);
+        }
+    });
     
     // Fetch data from API
     if (fetchDataBtn) {
         fetchDataBtn.addEventListener('click', async () => {
+            if (projectImportPending) return;
             const apiUrl = apiUrlInput.value.trim();
             if (!apiUrl) {
                 alert('Please enter an API URL');
@@ -780,6 +812,7 @@ export function setupInputStep(state) {
                 if (!confirmProjectReplacement(apiUrl)) {
                     return;
                 }
+                setProjectImportPending(true);
                 
                 // Show loading indicator
                 if (loadingIndicator) loadingIndicator.style.display = 'block';
@@ -839,6 +872,7 @@ export function setupInputStep(state) {
                 if (proceedToMappingBtn) proceedToMappingBtn.disabled = true;
                 
             } finally {
+                setProjectImportPending(false);
                 // Hide loading indicator
                 if (loadingIndicator) loadingIndicator.style.display = 'none';
             }
@@ -970,6 +1004,7 @@ export function setupInputStep(state) {
     }
     
     async function processManualJsonInput() {
+        if (projectImportPending) return;
         const jsonText = manualJsonTextarea.value.trim();
         const templateJsonText = manualTemplateJsonTextarea?.value.trim() || '';
         const preservedApiUrl = apiUrlInput?.value.trim() || '';
@@ -1005,6 +1040,7 @@ export function setupInputStep(state) {
             if (!confirmProjectReplacement(preservedApiUrl)) {
                 return;
             }
+            setProjectImportPending(true);
             
             if (loadingIndicator) {
                 loadingIndicator.style.display = 'block';
@@ -1032,6 +1068,7 @@ export function setupInputStep(state) {
         } catch (parseError) {
             alert(`Invalid JSON data: ${parseError.message}`);
         } finally {
+            setProjectImportPending(false);
             if (loadingIndicator) {
                 loadingIndicator.style.display = 'none';
             }
@@ -1241,7 +1278,7 @@ export function setupInputStep(state) {
         displayData(data, method, details);
 
         // Show raw JSON button
-        if (viewRawJsonBtn) viewRawJsonBtn.style.display = 'inline-block';
+        if (viewRawJsonBtn) viewRawJsonBtn.style.display = method === 'sample' ? 'none' : 'inline-block';
 
         // Note: proceed button will be enabled/disabled by template selection UI
     }
@@ -1264,7 +1301,9 @@ export function setupInputStep(state) {
             : [];
 
         let methodMessage = '';
-        if (method === 'manual') {
+        if (method === 'sample') {
+            methodMessage = 'Practice sample loaded. In Mapping, use Title for Label, Type for Instance of, and Subject for main subject (P921).';
+        } else if (method === 'manual') {
             methodMessage = 'Data processed from manual input';
         } else if (method === 'direct') {
             methodMessage = 'Data loaded successfully via direct connection';

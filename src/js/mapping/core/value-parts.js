@@ -21,6 +21,11 @@ export function getSourceUrl({ uriValue, literalValue }) {
     return [uriValue, literalValue].find(isWebUrl) ?? null;
 }
 
+export function getOmekaRecordTitle(item) {
+    const title = getValueCandidates(item?.['o:title'] || item?.['dcterms:title'] || item?.display_title || item?.title);
+    return title.labelValue || title.literalValue;
+}
+
 export function getValueCandidates(rawValue) {
     const emptyResult = {
         labelValue: null,

@@ -1881,6 +1881,10 @@ export function createMappingModalContent(keyData) {
         <p><strong>Frequency:</strong> ${keyData.frequency || 1} out of ${keyData.totalItems || 1} items</p>
     `;
     keyInfo.appendChild(basicInfo);
+    if (keyData.autoMapped && keyData.property?.id) {
+        keyInfo.appendChild(createElement('p', { className: 'suggested-mapping-help' },
+            `This field contains ${keyData.identifierInfo?.label || keyData.property.label} values. The suggested property (${keyData.property.id}) stores the identifier itself. To find a Wikidata item from the identifier, choose an item-valued property, such as main subject (P921).`));
+    }
     
     const currentState = window.mappingStepState.getState();
     const items = currentState.fetchedData

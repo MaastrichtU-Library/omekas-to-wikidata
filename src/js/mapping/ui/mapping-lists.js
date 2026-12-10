@@ -415,12 +415,9 @@ export async function populateLists(state) {
     
     // If we auto-mapped any keys, show a enhanced message
     if (autoMappedKeys.length > 0) {
-        const identifierTypes = [...new Set(autoMappedKeys.map(k => k.identifierType))].join(', ');
-        const constraintsFetched = autoMappedKeys.filter(k => k.property.constraintsFetched).length;
-        
         showMessage(
-            `Auto-mapped ${autoMappedKeys.length} identifier field(s): ${identifierTypes} (${constraintsFetched}/${autoMappedKeys.length} with constraints)`,
-            'success',
+            'Identifier mappings were suggested. Review them under Mapped Keys.',
+            'info',
             6000
         );
     }
@@ -614,6 +611,21 @@ export function populateKeyList(listElement, keys, type) {
                 className: 'property-info'
             }, ` → ${sourceSummary}`);
             keyDisplay.appendChild(propertyInfo);
+            if (keyData.autoMapped) {
+                keyDisplay.appendChild(createElement('span', {
+                    className: 'suggested-mapping-label'
+                }, 'Suggested from identifier'));
+                if (!keyData.notInCurrentDataset) {
+                    keyDisplay.appendChild(createElement('button', {
+                        type: 'button',
+                        className: 'button-link review-mapping-button',
+                        onClick: event => {
+                            event.stopPropagation();
+                            window.openMappingModal(keyData);
+                        }
+                    }, 'Review mapping'));
+                }
+            }
         }
         
         // Show frequency information at the end
@@ -809,6 +821,7 @@ export function mapKeyToProperty(keyData, property, state) {
     const mappedKey = {
         ...keyData,
         property: property,
+        autoMapped: false,
         extractionMode: keyData.extractionMode || 'auto',
         includedSegments: keyData.includedSegments || undefined,
         includedSegmentLabels: includedSegmentLabels.length > 0 ? includedSegmentLabels : undefined,
