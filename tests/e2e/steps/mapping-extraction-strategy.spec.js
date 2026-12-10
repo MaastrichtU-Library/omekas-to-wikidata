@@ -13,6 +13,7 @@ test.describe('Mapping source selection guidance @mapping', () => {
 
     await app.goto();
     await app.verifyPageTitle();
+    await page.waitForFunction(() => window.debugState);
     await app.enableTestMode();
 
     await page.evaluate(() => {

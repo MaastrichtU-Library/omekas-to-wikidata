@@ -31,6 +31,7 @@ const binding = id => ({ item: { value: 'http://www.wikidata.org/entity/' + id }
 
 async function loadMapping(app, entries) {
   await app.goto();
+  await app.page.waitForFunction(() => window.debugState);
   await app.openManualJsonInput();
   await app.enterManualJson(JSON.stringify(entries));
   await app.processManualJson();
@@ -189,6 +190,7 @@ test('previews all records, groups multiple values, and loads identifier candida
   await expect(records).toHaveCount(30);
   await expect(records.nth(20).locator('.sample-value-detail')).toHaveCount(2);
   await expect(preview.locator('.sample-value-detail')).toHaveCount(33);
+  await expect(records.nth(27).getByText('10.1371/journal.pone.0029797', { exact: true })).toBeVisible();
   await preview.getByText('Supported identifiers', { exact: true }).click();
   await expect(preview.locator('.mapping-supported-identifiers').getByText('IdRef ID (P269)', { exact: true })).toBeVisible();
   await expect(preview.getByText(/More sources can be added on request/)).toBeVisible();

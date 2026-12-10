@@ -61,11 +61,12 @@ async function showItemCandidates(value, method, detail) {
 
 function renderSampleDetail(detail, property, lookups) {
     const sample = createElement('div', { className: 'sample-value-detail' });
+    const isItem = property?.datatype === 'wikibase-item';
 
     const source = createElement('div', { className: 'sample-original-value' });
     const { originalLabel, originalUrl, originalUri, originalText } = detail;
     const originalValue = originalLabel || originalText;
-    if (originalValue && originalValue !== originalUrl && (!property || originalValue !== detail.value || originalUri || originalUrl)) {
+    if (originalValue && originalValue !== originalUrl && (isItem || !property || originalValue !== detail.value || originalUri || originalUrl)) {
         source.appendChild(createElement('div', { className: 'sample-original-label' }, originalValue));
     }
     if (originalUrl) {
@@ -76,7 +77,6 @@ function renderSampleDetail(detail, property, lookups) {
     if (source.childElementCount > 0) sample.appendChild(source);
 
     if (property || detail.wasTransformed) {
-        const isItem = property?.datatype === 'wikibase-item';
         const result = createElement('div', { className: `sample-mapping-output${isItem ? ' sample-mapping-output--item' : ''}` });
         const sourceShown = detail.value === originalUrl || detail.value === originalUri ||
             (detail.value === originalValue && source.childElementCount > 0);
