@@ -103,8 +103,16 @@ Configure an Omeka S API endpoint and select its scope. The tool supports resour
 ### 2️⃣ Mapping
 Start with Label and Instance of, then map only the Omeka S fields you want to reconcile and send to Wikidata. Use Entity Schema guidance, observed segment families, source filters, transformations, and live samples to handle mixed values safely.
 
+The Mapping preview groups all included values by Omeka record. It shows original labels and links, the reconciliation route, and any exact candidates. Use **Supported identifiers** to see which sources can be looked up. Try it with the [mixed-value Omeka S test data](src/assets/test-data/mapping-value-variations.json).
+
 ### 3️⃣ Reconciliation
 Review individual values, verify Wikidata QIDs, choose label languages, validate dates and identifiers, and use source badges to see whether a value came from literal text, an authority, or Wikidata.
+
+To try IdRef reconciliation, paste the [Omeka S test data](src/assets/test-data/idref-omeka.json) into **Input → Enter JSON manually**. In Mapping, map `dcterms:contributor` to an item-valued property such as **addressee (P1817)**. Maurice Prozor's IdRef link should suggest `Q1703019`. Choose the item in Reconciliation. To check identifier extraction, map the same source field to **IdRef ID (P269)** and look for `028017099`.
+
+To try all registered lookups, import the [identifier registry test data](src/assets/test-data/identifier-registry-omeka.json) and map `dcterms:relation` to **main subject (P921)**. The preview shows candidate QIDs for this test record.
+
+To try the same workflow with a larger list, import the [30-record Omeka fixture](src/assets/test-data/mapping-reconciliation-30-records.json). Map `dcterms:relation` to **main subject (P921)** and scroll through 33 values, including name fallbacks and records with multiple values.
 
 ### 4️⃣ References
 Assign detected or custom source URLs to mapped properties. This step focuses on provenance for statements rather than a separate item designer.

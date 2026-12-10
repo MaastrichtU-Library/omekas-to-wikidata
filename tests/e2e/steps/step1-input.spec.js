@@ -43,6 +43,9 @@ test.describe('Step 1 - Input Tests @input', () => {
     });
 
     test('API parameter controls stay in sync with the URL field', async ({ page }) => {
+      await page.waitForFunction(() => window.debugState);
+      await expect(app.input.apiOwnerIdInput).toBeHidden();
+      await page.locator('#input-advanced summary').click();
       await expect(app.input.apiPageInput).toHaveValue('1');
       await expect(app.input.apiPerPageInput).toHaveValue('25');
       await expect(app.page.locator('legend')).toContainText(['Collection Scope', 'Pagination']);
@@ -135,6 +138,47 @@ test.describe('Step 1 - Input Tests @input', () => {
   });
 
   test.describe('Manual JSON Input @input-manual', () => {
+    test('can fetch the linked JSON into the text box for review before processing', async ({ page }) => {
+      await page.waitForFunction(() => window.debugState);
+      const url = 'https://example.org/api/items?page=2&per_page=5';
+      const data = [{ '@type': ['o:Item'], 'o:id': 1, 'o:title': 'Fetched for review' }];
+      const proxyUrls = [];
+      await page.route(url, route => route.abort('failed'));
+      await page.route('https://api.cors.lol/**', route => route.fulfill({ status: 429 }));
+      await page.route('https://api.allorigins.win/get?**', route => {
+        proxyUrls.push(new URL(route.request().url()).searchParams.get('url'));
+        return route.fulfill({ json: { contents: JSON.stringify(data) } });
+      });
+
+      await app.enterApiUrl(url);
+      await app.openManualJsonInput();
+      await expect(page.getByRole('link', { name: 'items JSON for this selection' })).toHaveAttribute('href', url);
+      await page.getByRole('button', { name: 'fetch it into the box' }).click();
+      await expect(app.input.manualJsonTextarea).toHaveValue(JSON.stringify(data, null, 2));
+      await expect(page.locator('#manual-items-api-status')).toContainText('JSON is ready to review');
+      await expect(app.input.proceedToMappingBtn).toBeDisabled();
+      expect(proxyUrls).toEqual([url]);
+
+      await app.processManualJson();
+      await expect(app.input.proceedToMappingBtn).toBeEnabled();
+      await expect(app.input.manualJsonArea).toBeHidden();
+    });
+
+    test('keeps pasted JSON when the automatic fetch fails', async ({ page }) => {
+      await page.waitForFunction(() => window.debugState);
+      const url = 'https://example.org/api/items?page=1&per_page=25';
+      await page.route(url, route => route.fulfill({ status: 503 }));
+      await app.enterApiUrl(url);
+      await app.openManualJsonInput();
+      const draft = '[{"@type":["o:Item"],"o:id":1}]';
+      await app.enterManualJson(draft);
+      page.once('dialog', dialog => dialog.accept());
+      await page.getByRole('button', { name: 'fetch it into the box' }).click();
+      await expect(page.locator('#manual-items-api-status')).toContainText('Open the items JSON link and paste the response below');
+      await expect(app.input.manualJsonTextarea).toHaveValue(draft);
+      await expect(page.getByRole('link', { name: 'items JSON for this selection' })).toHaveAttribute('href', url);
+    });
+
     test('manual JSON input area toggles correctly', async ({ page }) => {
       await test.step('Open manual JSON input', async () => {
         await app.openManualJsonInput();

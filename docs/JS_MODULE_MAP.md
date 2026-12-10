@@ -8,11 +8,13 @@
 |------------|------------|
 | Load/save application state | `state.js` |
 | Handle workflow navigation | `navigation.js` |
-| Import Omeka S data | `steps/input.js` |
+| Import Omeka S data or fetch the selected JSON for review | `steps/input.js` |
 | Map fields to Wikidata properties | `steps/mapping.js`, `mapping/` |
+| Preview original Omeka values and target-specific extraction | `mapping/core/value-parts.js`, `mapping/core/target-value.js`, `mapping/ui/modals/mapping-preview.js` |
 | Search Wikidata properties | `mapping/core/property-searcher.js` |
 | Transform field values | `transformations.js` |
 | Reconcile entities with Wikidata | `steps/reconciliation.js`, `reconciliation/` |
+| Detect authority URLs and find matching Wikidata items | `utils/identifier-detection.js`, `utils/identifier-resolver.js` |
 | Detect and display reference links | `steps/step4.js`, `references/` |
 | Call Wikidata API | `api/wikidata.js` |
 | Create UI elements | `ui/components.js` |
@@ -63,7 +65,7 @@ The application follows a **modular, event-driven architecture**:
 
 ### **input.js**
 - Purpose: Step 1 - Import data from Omeka S API
-- Key features: grouped Omeka API filters with `owner_id` alongside the main collection-scope inputs, default first-page pagination (`page=1`, `per_page=25`), scoped collection warnings, manual-JSON links for the active items selection and resource templates, resource template selection/filtering, user-meaningful sample metadata fields in Data Status, and top-of-page handoff when continuing into Mapping
+- Key features: built-in practice sample, scope and pagination under Advanced, scoped collection warnings, both manual JSON import routes, resource template selection, and a handoff to Mapping.
 - Dependencies: utils/cors-proxy.js, data/mock-data.js
 
 ### **mapping.js**
@@ -73,17 +75,17 @@ The application follows a **modular, event-driven architecture**:
 
 ### **reconciliation.js**
 - Purpose: Step 3 - Match entities with Wikidata items
-- Key features: Batch processing, entity matching, progress tracking
+- Key features: Batch processing, entity matching, review filter and progress, and a per-project default label language
 - Dependencies: reconciliation/*, api/wikidata.js
 
 ### **step4.js**
 - Purpose: Step 4 - Detect and display reference links
-- Key features: Automatic reference detection, display with counts and examples
+- Key features: Automatic reference detection, display with counts and examples, and explicit source assignment per property
 - Dependencies: references/core/detector.js, references/ui/display.js, events.js
 
 ### **export.js**
 - Purpose: Step 5 - Generate QuickStatements for Wikidata import
-- Key features: QuickStatements generation, batch export
+- Key features: QuickStatements generation, batch export, and a summary counted from statements included in the batch
 - Dependencies: state.js, reconciliation data
 
 ## Feature Modules
@@ -97,14 +99,23 @@ The application follows a **modular, event-driven architecture**:
 - Key exports: `extractAndAnalyzeKeys()`, `extractAvailableFields()`, `extractSampleValue()`, `getOmekaFieldFriendlyName()`, `resolveOmekaValue()`
 - Features: Supports template-order and frequency-order field sorting, preserves per-object field groups for mixed JSON value arrays, builds field datatype profiles from resource templates plus observed values, and carries Omeka template display labels into Mapping/Reconciliation
 
+**value-parts.js**
+- Purpose: Read original labels, literals, and links from Omeka values and recognize usable web URLs.
+- Key exports: `getValueCandidates()`, `getSourceUrl()`, `isWebUrl()`, `getOmekaRecordTitle()`
+
 **value-resolution.js**
-- Purpose: Shared Omeka value profiling and extraction strategy logic
+- Purpose: Shared Omeka value profiling and extraction based on the Wikidata target datatype or saved override.
 - Key exports: `buildObservedFieldProfile()`, `resolveOmekaValue()`, `summarizeValueSourcesForField()`, `getDefaultExtractionMode()`, `getExtractionModeDescription()`, `describeFieldProfile()`, `getValueSourceMetadata()`, `getOrderedValueSourceTypes()`
 - Features: Defines extraction modes for backward compatibility, keeps source-group ordering stable (`literal -> URL -> authority -> Wikidata`), adds dataset-level source counts per field plus source counts derived from already filtered resolved values, derives generic observed segment families (`segmentKey`, `segmentLabel`, `segmentPreview`) from Omeka value shapes, normalizes source provenance labels for literals/Wikidata/value-suggest authorities, and uses source-type-aware automatic resolution for Mapping previews and Reconciliation
 
 **property-searcher.js**
 - Purpose: Search and suggest Wikidata properties
+- Features: Refreshes the mapping preview when datatype information arrives, with stale selections ignored.
 - Key exports: `searchWikidataProperties()`, `getAutoSuggestions()`, `selectProperty()`
+
+**target-value.js**
+- Purpose: Prepare the effective Wikidata value, retain the original Omeka parts, select an identifier lookup when available, and flag values that need review.
+- Key exports: `resolveWikidataTargetValue()`, `getUrlReviewMessage()`
 
 **constraint-validator.js**
 - Purpose: Validate and display property constraints
@@ -124,7 +135,7 @@ The application follows a **modular, event-driven architecture**:
 **mapping-lists.js**
 - Purpose: Manage mapping UI lists (non-linked, mapped, ignored)
 - Key exports: `populateLists()`, `moveKeyToCategory()`, `mapKeyToProperty()`
-- Features: Applies the active field ordering mode, refreshes mapped-key analyzer metadata from the current dataset, displays Omeka template labels next to technical keys, publishes mapping updates so Reconciliation refreshes immediately after field moves, and pins required Label/Instance of mappings while preventing duplicates
+- Features: Applies the active field ordering mode, refreshes mapped-key analyzer metadata, shows template labels next to technical keys, lets users review suggested identifier mappings, publishes mapping updates, and pins required Label and Instance of mappings.
 
 **transformation-ui.js**
 - Purpose: UI for transformation configuration
@@ -141,6 +152,7 @@ The application follows a **modular, event-driven architecture**:
 #### Modals (`mapping/ui/modals/`)
 - `mapping-modal.js` - Main mapping configuration modal
 - `mapping-modal.js` - Main mapping configuration modal with guided Label/Instance of/Description/Aliases flows, lazy Omeka resource-class lookups plus manual-text `Instance of`, a wider three-column standard mapping layout, observed segment-family filters above contextual source-group filters, and sample previews that use the same extraction/transformation/provenance pipeline as Reconciliation with badge rows separated from value rows
+- `mapping-preview.js` - Groups all included values by record and loads exact candidates as entries come into view. Exposes `createSupportedIdentifiers()` for the registry disclosure and lets users reset a saved explicit extraction override.
 - `add-property-modal.js` - Add manual properties
 - `manual-property-modal.js` - Configure manual property values
 - `json-modal.js` - Import/export JSON configurations
@@ -152,16 +164,18 @@ The application follows a **modular, event-driven architecture**:
 
 **entity-matcher.js**
 - Purpose: Match items with Wikidata entities
-- Key exports: `reconcileEntity()`, `searchWikidataEntities()`, `scoreMatch()`
-- Features: Uses the shared name-aware Wikidata item search for direct fallback matches
+- Key exports: `tryReconciliationApi()`, `parseReconciliationResults()`, `tryDirectWikidataSearch()`
+- Features: Queries the original and cleaned name through the field reconciliation API and uses the shared name-aware Wikidata item search for direct fallback matches.
 
 **batch-processor.js**
 - Purpose: Process reconciliation in batches
-- Key exports: `processBatch()`, `createBatchQueue()`, `updateBatchProgress()`
+- Key exports: `createBatchAutoAcceptanceProcessor()`, `createColumnReconciliationProcessor()`, `createNextUnprocessedCellReconciler()`
+- Features: Shares identifier lookup with Mapping and single-value review. Confirm all accepts values with one available candidate and applies the imported or default language to unreviewed labels.
 
 **reconciliation-data.js**
 - Purpose: Manage reconciliation data and results
 - Key exports: `storeReconciliationResult()`, `getReconciliationStatus()`
+- Automatic item-valued mappings retain the original label and URL and carry the registry lookup into review. `getComparableReconciliationValue()` distinguishes entries with the same label but different authority IDs. A matching external-ID target uses the bare identifier.
 - Features: Resolves Omeka values through shared extraction modes, hydrates cached Omeka resource-class labels/terms for `o:resource_class`, supports manual guided `Instance of` text as a reconciliation source, extracts object-specific field overrides, preserves per-value provenance and segment metadata, deduplicates identical resolved segments within a field, normalizes recognized external identifier URLs to bare identifier values, backfills template display labels when needed, preserves unchanged reconciliation rows via mapping/value signatures, and respects mapping order with Label/Instance of priority in Step 3
 
 **reconciliation-progress.js**
@@ -173,17 +187,18 @@ The application follows a **modular, event-driven architecture**:
 
 **reconciliation-table.js**
 - Purpose: Display reconciliation results in table
-- Key exports: `renderReconciliationTable()`, `updateTableRow()`, `updateItemCellDisplay()`
-- Features: Item cell with link button to link items to existing Wikidata items, source badges for literal/authority/Wikidata segments, explicit `colgroup` sizing for static item-column widths, header rows that show both technical Omeka keys and template labels, plus live table updates when custom reconciled values are edited
+- Key exports: `createReconciliationTableFactory()`, `updateItemCellDisplay()`, `updateLabelLanguageIndicators()`
+- Features: Shows record titles and Wikidata linking controls, source badges, Omeka field names, per-row review actions, and the selected default label language.
 
 **reconciliation-modal.js**
 - Purpose: Reconciliation configuration and details modal
 - Key exports: `openReconciliationModal()`, `displayMatchDetails()`
-- Features: Adds shared modal controls for applying a decision to identical values in the same mapped row, places that control in the modal context area, keeps it inline with its label, supports undoing an existing decision, and uses name-aware item lookup
+- Features: Shows the record title, progress, and original value, handles keyboard confirmation and numeric candidate shortcuts, and supports applying or undoing decisions in a mapped row.
 
 **reconciliation-display.js**
 - Purpose: Format and display reconciliation information
-- Key exports: `formatReconciliationStatus()`, `displayMatchScore()`
+- Key exports: `formatReconciliationStatus()`, `displayMatchScore()`, `createReconciliationSourceLink()`
+- Features: Renders clickable original URLs in reconciliation cells and review dialogs.
 
 **validation-engine.js**
 - Purpose: Enhanced validation system for string properties and external identifiers
@@ -198,11 +213,12 @@ The application follows a **modular, event-driven architecture**:
 **wikidata-item-modal.js**
 - Purpose: Wikidata entity reconciliation modal interface
 - Key exports: `createWikidataItemModal()`, `initializeWikidataItemModal()`
-- Features: Shows clickable QIDs and searches catalogue-style personal names in either comma-separated or Wikidata label order
+- Features: Shows clickable QIDs with match evidence and a Use this item action for each candidate.
 
 **string-modal.js**
 - Purpose: String and monolingual text reconciliation modal interface
 - Key exports: `createStringModal()`, `initializeStringModal()`
+- Features: Prefills an unconfirmed label with its imported language or the project's default language.
 
 **time-modal.js**
 - Purpose: Point-in-time (date) reconciliation modal with precision detection
@@ -244,7 +260,7 @@ The application follows a **modular, event-driven architecture**:
 **display.js**
 - Purpose: Render reference detection results with counts, tooltips, and editing capabilities
 - Key exports: `renderReferencesSection()`, `createReferenceListItem()`, `createCustomReferenceListItem()`, `createTooltip()`
-- Features: Reference list with selection/ignore toggle, position-preserved custom replacements, base URL display
+- Features: Source selection with assignment controls and counts for each mapped property, position-preserved custom replacements, and base URL display.
 
 **custom-reference-modal.js**
 - Purpose: Modal interface for adding and editing custom references
@@ -275,7 +291,15 @@ The application follows a **modular, event-driven architecture**:
 ### **utils/wikidata-search.js**
 - Purpose: Shared Wikidata item lookup helpers
 - Key exports: `getWikidataSearchQueries()`, `searchWikidataItems()`
-- Features: Searches the original value plus a safe `Family name, given name` -> `given name Family name` variant, then deduplicates returned QIDs while retaining the original-query order
+- Features: Builds the original query and a cleaned personal-name variant with given names first and catalogue date ranges removed. Gives cleaned-name results priority and deduplicates returned QIDs.
+- Search results carry the actual search term for display on reconciliation candidates.
+
+### **utils/identifier-detection.js** and **utils/identifier-resolver.js**
+- Purpose: Detect known identifiers in Omeka values and suggest Wikidata items based on exact statements or direct QIDs.
+- Key exports: `detectIdentifier()`, `detectValueIdentifier()`, `isExternalIdentifierProperty()`, `getItemLookup()`, `describeItemLookup()`, `resolveItemCandidates()`
+- `IDENTIFIER_PROPERTY_MAPPINGS` is the shared registry for new parser rules, optional normalization, and external-ID datatype inference. See [Adding an Identifier Parser](../documentation/DEVELOPER_GUIDE.md#adding-an-identifier-parser).
+- Automatically mapped identifier fields use the same target-driven extraction as manually mapped fields.
+- Mapping, individual reconciliation, and batch reconciliation share cached candidates. Multiple exact matches go to review. Missing or unavailable lookups can use the source label or text.
 
 ### **utils/property-types.js**
 - Purpose: Property type detection and input handling
@@ -294,7 +318,7 @@ The application follows a **modular, event-driven architecture**:
 
 ### **modal-ui.js**
 - Purpose: Modal window management
-- Key exports: `createModalContainer()`, `showModal()`, `closeModal()`
+- Key export: `setupModalUI()` provides opening and closing helpers. Titles can be supplied as DOM elements for imported text.
 
 ### **modal-content.js**
 - Purpose: Generate modal content

@@ -22,7 +22,7 @@
  */
 import { eventSystem } from '../events.js';
 import { fetchWithCorsProxy, getCorsExplanation } from '../utils/cors-proxy.js';
-import { createButton, createElement } from '../ui/components.js';
+import { createButton, createElement, showMessage } from '../ui/components.js';
 
 function normalizeItems(data) {
     if (Array.isArray(data)) {
@@ -173,6 +173,7 @@ export function setupInputStep(state) {
     // const apiKeyInput = document.getElementById('api-key');
     // const paginationInput = document.getElementById('pagination');
     const fetchDataBtn = document.getElementById('fetch-data');
+    const trySampleBtn = document.getElementById('try-sample');
     const loadingIndicator = document.getElementById('loading');
     const dataStatus = document.getElementById('data-status');
     const viewRawJsonBtn = document.getElementById('view-raw-json');
@@ -184,11 +185,22 @@ export function setupInputStep(state) {
     const manualJsonTextarea = document.getElementById('manual-json-textarea');
     const manualItemsApiHelp = document.getElementById('manual-items-api-help');
     const manualItemsApiLink = document.getElementById('manual-items-api-link');
+    const fetchManualItemsButton = document.getElementById('fetch-manual-items-json');
+    const manualItemsApiStatus = document.getElementById('manual-items-api-status');
     const manualTemplateJsonTextarea = document.getElementById('manual-template-json-textarea');
     const manualTemplateApiHelp = document.getElementById('manual-template-api-help');
     const manualTemplateApiLink = document.getElementById('manual-template-api-link');
     const processManualJsonButton = document.getElementById('process-manual-json-button');
     const cancelManualJsonButton = document.getElementById('cancel-manual-json');
+    let activeManualFetch = null;
+    let projectImportPending = false;
+
+    function setProjectImportPending(pending) {
+        projectImportPending = pending;
+        [trySampleBtn, fetchDataBtn, processManualJsonButton].forEach(button => {
+            if (button) button.disabled = pending;
+        });
+    }
 
     const apiParameterFields = [
         { input: document.getElementById('api-resource-template-id'), param: 'resource_template_id' },
@@ -246,11 +258,15 @@ export function setupInputStep(state) {
         return apiBaseUrl ? `${apiBaseUrl}/api/resource_templates` : '';
     }
 
-    function updateManualItemsApiLink() {
+    function getManualItemsApiUrl() {
         const parsedUrl = parseApiUrl(apiUrlInput?.value.trim() || '');
-        const itemsUrl = parsedUrl?.pathname.endsWith('/api/items')
+        return isValidApiUrl(parsedUrl?.href) && supportsPagedItemFetching(parsedUrl.href)
             ? parsedUrl.toString()
             : '';
+    }
+
+    function updateManualItemsApiLink() {
+        const itemsUrl = getManualItemsApiUrl();
 
         if (manualItemsApiLink) {
             manualItemsApiLink.href = itemsUrl || '#';
@@ -592,6 +608,7 @@ export function setupInputStep(state) {
             lastUpdated: null
         }, false);
         state.updateState('reconciliationData', [], false);
+        state.updateState('labelLanguage', null, false);
         state.updateState('reconciliationProgress', { total: 0, completed: 0, skipped: 0, errors: 0 }, false);
         state.updateState('linkedItems', {}, false);
         state.updateState('references', {
@@ -753,10 +770,32 @@ export function setupInputStep(state) {
             }
         });
     }
+
+    trySampleBtn?.addEventListener('click', async () => {
+        if (projectImportPending) return;
+        setProjectImportPending(true);
+        try {
+            const response = await fetch(new URL('../../assets/test-data/first-run-omeka.json', import.meta.url));
+            if (!response.ok) throw new Error('Sample data could not be loaded.');
+            const data = await response.json();
+            if (!isValidOmekaResponse(data)) throw new Error('Sample data could not be read.');
+            if (!confirmProjectReplacement(apiUrlInput.value.trim())) return;
+
+            if (manualJsonArea.style.display === 'block') hideManualJsonInput();
+            state.updateState('resourceTemplates', [], false);
+            processSuccessfulData(data, 'sample');
+            dataStatus.scrollIntoView({ block: 'nearest' });
+        } catch (error) {
+            showMessage(error.message, 'error');
+        } finally {
+            setProjectImportPending(false);
+        }
+    });
     
     // Fetch data from API
     if (fetchDataBtn) {
         fetchDataBtn.addEventListener('click', async () => {
+            if (projectImportPending) return;
             const apiUrl = apiUrlInput.value.trim();
             if (!apiUrl) {
                 alert('Please enter an API URL');
@@ -773,6 +812,7 @@ export function setupInputStep(state) {
                 if (!confirmProjectReplacement(apiUrl)) {
                     return;
                 }
+                setProjectImportPending(true);
                 
                 // Show loading indicator
                 if (loadingIndicator) loadingIndicator.style.display = 'block';
@@ -832,6 +872,7 @@ export function setupInputStep(state) {
                 if (proceedToMappingBtn) proceedToMappingBtn.disabled = true;
                 
             } finally {
+                setProjectImportPending(false);
                 // Hide loading indicator
                 if (loadingIndicator) loadingIndicator.style.display = 'none';
             }
@@ -865,6 +906,40 @@ export function setupInputStep(state) {
             showManualJsonInput();
         });
     }
+
+    fetchManualItemsButton?.addEventListener('click', async () => {
+        const url = getManualItemsApiUrl();
+        if (!url || activeManualFetch) return;
+        const originalDraft = manualJsonTextarea.value;
+        if (originalDraft.trim() && !window.confirm('Replace the JSON currently in the box with the response from this selection?')) return;
+
+        const request = Symbol();
+        activeManualFetch = request;
+        fetchManualItemsButton.disabled = true;
+        setManualItemsApiStatus('Fetching the selected JSON…');
+        try {
+            const { data } = await fetchWithCorsProxy(url);
+            if (activeManualFetch !== request) return;
+            if (getManualItemsApiUrl() !== url || manualJsonTextarea.value !== originalDraft) {
+                setManualItemsApiStatus('The selection or text changed while fetching. Your text was kept.');
+                return;
+            }
+            if (!isValidOmekaResponse(data)) throw new Error('The response does not contain Omeka S items.');
+
+            manualJsonTextarea.value = JSON.stringify(data, null, 2);
+            updateManualTemplateApiLink(data);
+            setManualItemsApiStatus('JSON is ready to review. Select Process JSON Data when you’re ready.');
+        } catch {
+            if (activeManualFetch === request) {
+                setManualItemsApiStatus('Could not fetch the JSON into the box. Open the items JSON link and paste the response below.');
+            }
+        } finally {
+            if (activeManualFetch === request) {
+                activeManualFetch = null;
+                fetchManualItemsButton.disabled = false;
+            }
+        }
+    });
     
     // Process manual JSON button
     if (processManualJsonButton) {
@@ -881,6 +956,11 @@ export function setupInputStep(state) {
     }
     
     // Helper functions for manual JSON input
+    function setManualItemsApiStatus(message = '') {
+        manualItemsApiStatus.textContent = message;
+        manualItemsApiStatus.hidden = !message;
+    }
+
     function showManualJsonInput() {
         if (manualJsonArea) {
             manualJsonArea.style.display = 'block';
@@ -901,6 +981,9 @@ export function setupInputStep(state) {
     
     function hideManualJsonInput() {
         if (manualJsonArea) {
+            activeManualFetch = null;
+            if (fetchManualItemsButton) fetchManualItemsButton.disabled = false;
+            setManualItemsApiStatus();
             manualJsonArea.style.display = 'none';
             manualJsonTextarea.value = '';
             if (manualTemplateJsonTextarea) {
@@ -921,6 +1004,7 @@ export function setupInputStep(state) {
     }
     
     async function processManualJsonInput() {
+        if (projectImportPending) return;
         const jsonText = manualJsonTextarea.value.trim();
         const templateJsonText = manualTemplateJsonTextarea?.value.trim() || '';
         const preservedApiUrl = apiUrlInput?.value.trim() || '';
@@ -956,6 +1040,7 @@ export function setupInputStep(state) {
             if (!confirmProjectReplacement(preservedApiUrl)) {
                 return;
             }
+            setProjectImportPending(true);
             
             if (loadingIndicator) {
                 loadingIndicator.style.display = 'block';
@@ -983,6 +1068,7 @@ export function setupInputStep(state) {
         } catch (parseError) {
             alert(`Invalid JSON data: ${parseError.message}`);
         } finally {
+            setProjectImportPending(false);
             if (loadingIndicator) {
                 loadingIndicator.style.display = 'none';
             }
@@ -1192,7 +1278,7 @@ export function setupInputStep(state) {
         displayData(data, method, details);
 
         // Show raw JSON button
-        if (viewRawJsonBtn) viewRawJsonBtn.style.display = 'inline-block';
+        if (viewRawJsonBtn) viewRawJsonBtn.style.display = method === 'sample' ? 'none' : 'inline-block';
 
         // Note: proceed button will be enabled/disabled by template selection UI
     }
@@ -1215,7 +1301,9 @@ export function setupInputStep(state) {
             : [];
 
         let methodMessage = '';
-        if (method === 'manual') {
+        if (method === 'sample') {
+            methodMessage = 'Practice sample loaded. In Mapping, use Title for Label, Type for Instance of, and Subject for main subject (P921).';
+        } else if (method === 'manual') {
             methodMessage = 'Data processed from manual input';
         } else if (method === 'direct') {
             methodMessage = 'Data loaded successfully via direct connection';

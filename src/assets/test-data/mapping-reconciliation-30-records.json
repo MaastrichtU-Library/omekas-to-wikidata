@@ -1,0 +1,973 @@
+[
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/1",
+    "o:id": 1,
+    "o:title": "01 — ARK record",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "01 — ARK record",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "https://gallica.bnf.fr/ark:/12148/btv1b530291367",
+        "o:label": "ARK sample"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/2",
+    "o:id": 2,
+    "o:title": "02 — VIAF ValueSuggest",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "02 — VIAF ValueSuggest",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "valuesuggest:oclc:viaf",
+        "@id": "https://viaf.org/viaf/120062731",
+        "o:label": "VIAF sample"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/3",
+    "o:id": 3,
+    "o:title": "03 — IdRef ValueSuggest",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "03 — IdRef ValueSuggest",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "valuesuggest:idref:all",
+        "@id": "http://www.idref.fr/028017099/id",
+        "o:label": "IdRef sample"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/4",
+    "o:id": 4,
+    "o:title": "04 — GeoNames ValueSuggest",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "04 — GeoNames ValueSuggest",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "valuesuggest:geonames:geonames",
+        "@id": "https://sws.geonames.org/935877/",
+        "o:label": "GeoNames sample"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/5",
+    "o:id": 5,
+    "o:title": "05 — Library of Congress authority",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "05 — Library of Congress authority",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "http://id.loc.gov/authorities/names/n79022935",
+        "o:label": "Library of Congress sample"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/6",
+    "o:id": 6,
+    "o:title": "06 — ORCID profile",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "06 — ORCID profile",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "https://orcid.org/0000-0002-1003-5675",
+        "o:label": "ORCID sample"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/7",
+    "o:id": 7,
+    "o:title": "07 — Scholarly DOI",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "07 — Scholarly DOI",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "https://doi.org/10.1371/journal.pone.0029797",
+        "o:label": "DOI sample"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/8",
+    "o:id": 8,
+    "o:title": "08 — ISBN-13 URN",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "08 — ISBN-13 URN",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "urn:isbn:9782267027006",
+        "o:label": "ISBN-13 sample"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/9",
+    "o:id": 9,
+    "o:title": "09 — ISBN-10 URN",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "09 — ISBN-10 URN",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "urn:isbn:052122151X",
+        "o:label": "ISBN-10 sample"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/10",
+    "o:id": 10,
+    "o:title": "10 — ISSN with multiple matches",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "10 — ISSN with multiple matches",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "https://portal.issn.org/resource/ISSN/0261-3077",
+        "o:label": "ISSN sample"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/11",
+    "o:id": 11,
+    "o:title": "11 — ISNI profile",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "11 — ISNI profile",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "https://isni.org/isni/0000000122974701",
+        "o:label": "ISNI sample"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/12",
+    "o:id": 12,
+    "o:title": "12 — Handle URL",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "12 — Handle URL",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "https://hdl.handle.net/20.500.11794/34239",
+        "o:label": "Handle sample"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/13",
+    "o:id": 13,
+    "o:title": "13 — WorldCat title URL",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "13 — WorldCat title URL",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "https://search.worldcat.org/title/57722711",
+        "o:label": "OCLC sample"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/14",
+    "o:id": 14,
+    "o:title": "14 — Direct Wikidata URI",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "14 — Direct Wikidata URI",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q42",
+        "o:label": "Direct Wikidata sample"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/15",
+    "o:id": 15,
+    "o:title": "15 — ISO 639-1 ValueSuggest",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "15 — ISO 639-1 ValueSuggest",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "valuesuggest:lc:iso6391",
+        "@id": "http://id.loc.gov/vocabulary/iso639-1/ja",
+        "o:label": "ISO 639-1 sample"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/16",
+    "o:id": 16,
+    "o:title": "16 — IdRef manuscript identifier with a person label",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "16 — IdRef manuscript identifier with a person label",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "valuesuggest:idref:all",
+        "@id": "http://www.idref.fr/032274432/id",
+        "o:label": "Strindberg, August (1849-1912)"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/17",
+    "o:id": 17,
+    "o:title": "17 — Standalone URI with a catalogue name and role note",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "17 — Standalone URI with a catalogue name and role note",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "https://example.org/authority/17",
+        "o:label": "Prozor, Maurice (1848–1928). Destinataire de lettres"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/18",
+    "o:id": 18,
+    "o:title": "18 — Standalone URI with a place label",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "18 — Standalone URI with a place label",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "https://example.org/place/18",
+        "o:label": "Maastricht"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/19",
+    "o:id": 19,
+    "o:title": "19 — Standalone URI without a label",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "19 — Standalone URI without a label",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "https://example.org/catalogue/19"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/20",
+    "o:id": 20,
+    "o:title": "20 — Literal name with a date range and diacritics",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "20 — Literal name with a date range and diacritics",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "literal",
+        "@value": "Dvořák, Antonín (1841–1904)",
+        "@language": "cs"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/21",
+    "o:id": 21,
+    "o:title": "21 — Two authorities in one record",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "21 — Two authorities in one record",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "valuesuggest:idref:all",
+        "@id": "http://www.idref.fr/028017099/id",
+        "o:label": "Prozor, Maurice (1848-1928). Destinataire de lettres"
+      },
+      {
+        "type": "valuesuggest:idref:all",
+        "@id": "http://www.idref.fr/165197641/id",
+        "o:label": "Prozor, Greta (1886-1978). Propriétaire précédent"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/22",
+    "o:id": 22,
+    "o:title": "22 — Literal name with given name first",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "22 — Literal name with given name first",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "literal",
+        "@value": "August Strindberg (1849–1912)",
+        "@language": "en"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/23",
+    "o:id": 23,
+    "o:title": "23 — Literal subject with no identifier",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "23 — Literal subject with no identifier",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "literal",
+        "@value": "History of the book",
+        "@language": "en"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/24",
+    "o:id": 24,
+    "o:title": "24 — DOI URL stored as text",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "24 — DOI URL stored as text",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "literal",
+        "@value": "https://doi.org/10.1371/journal.pone.0029797",
+        "@language": "en"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/25",
+    "o:id": 25,
+    "o:title": "25 — Direct Wikidata URL without a label",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "25 — Direct Wikidata URL without a label",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/wiki/Q42"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/26",
+    "o:id": 26,
+    "o:title": "26 — Exact lookup and manual search in one record",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "26 — Exact lookup and manual search in one record",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "https://search.worldcat.org/title/57722711",
+        "o:label": "OCLC sample"
+      },
+      {
+        "type": "uri",
+        "@id": "https://example.org/catalogue/26"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/27",
+    "o:id": 27,
+    "o:title": "27 — Unrecognized ValueSuggest URL with a label",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "27 — Unrecognized ValueSuggest URL with a label",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "valuesuggest:local:agents",
+        "@id": "https://example.org/authority/27",
+        "o:label": "Adams, Douglas (1952–2001)"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/28",
+    "o:id": 28,
+    "o:title": "28 — Bare DOI and literal subject in one record",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "28 — Bare DOI and literal subject in one record",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "literal",
+        "@value": "10.1371/journal.pone.0029797",
+        "@language": "en"
+      },
+      {
+        "type": "literal",
+        "@value": "Publishing",
+        "@language": "en"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/29",
+    "o:id": 29,
+    "o:title": "29 — Supported authority URL without a label",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "29 — Supported authority URL without a label",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "https://idref.fr/028017099"
+      }
+    ]
+  },
+  {
+    "@context": {
+      "dcterms": "http://purl.org/dc/terms/"
+    },
+    "@type": [
+      "o:Item"
+    ],
+    "@id": "https://example.org/api/items/30",
+    "o:id": 30,
+    "o:title": "30 — Standalone IdRef person URI at the end of the preview",
+    "dcterms:title": [
+      {
+        "type": "literal",
+        "@value": "30 — Standalone IdRef person URI at the end of the preview",
+        "@language": "en"
+      }
+    ],
+    "dcterms:type": [
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q1172284",
+        "o:label": "data set"
+      }
+    ],
+    "dcterms:relation": [
+      {
+        "type": "uri",
+        "@id": "https://idref.fr/027333779",
+        "o:label": "Strindberg, August (1849-1912)"
+      }
+    ]
+  }
+]

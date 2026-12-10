@@ -46,9 +46,11 @@ describe('utils/cors-proxy', () => {
         });
     });
 
-    test('falls back to CORSPROXY after a browser-style CORS failure', async () => {
+    test('tries the configured proxies in order after a browser-style CORS failure', async () => {
         const proxiedJson = JSON.stringify([{ 'o:id': 1092 }]);
         const fetchMock = global.fetch
+            .mockRejectedValueOnce(new Error('Failed to fetch'))
+            .mockResolvedValueOnce({ ok: false, status: 401, statusText: 'Unauthorized' })
             .mockRejectedValueOnce(new Error('Failed to fetch'))
             .mockResolvedValueOnce({
                 ok: true,
@@ -59,16 +61,20 @@ describe('utils/cors-proxy', () => {
                 text: jest.fn().mockResolvedValue(proxiedJson)
             });
 
-        const result = await fetchWithCorsProxy('https://radboud.example/api/items?page=5&per_page=2');
+        const source = 'https://radboud.example/api/items?page=5&per_page=2';
+        const encoded = encodeURIComponent(source);
+        const result = await fetchWithCorsProxy(source);
 
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-        expect(fetchMock.mock.calls[1][0]).toBe(
-            'https://corsproxy.io/?url=https%3A%2F%2Fradboud.example%2Fapi%2Fitems%3Fpage%3D5%26per_page%3D2'
-        );
+        expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+            source,
+            `https://api.cors.lol/?url=${encoded}`,
+            `https://api.allorigins.win/get?url=${encoded}`,
+            `https://api.codetabs.com/v1/proxy/?quest=${encoded}`
+        ]);
         expect(result).toEqual({
             data: [{ 'o:id': 1092 }],
             method: 'proxy',
-            proxyUsed: 'CORSPROXY',
+            proxyUsed: 'CodeTabs Proxy',
             success: true
         });
     });

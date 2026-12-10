@@ -6,8 +6,9 @@
 
 import { getMockItemsData, getMockMappingData } from '../../data/mock-data.js';
 import { applyTransformationChain } from '../../transformations.js';
-import { detectIdentifier } from '../../utils/identifier-detection.js';
+import { isExternalIdentifierProperty } from '../../utils/identifier-detection.js';
 import { resolveOmekaValue, buildIncludedSegmentsSignature } from '../../mapping/core/data-analyzer.js';
+import { getUrlReviewMessage, resolveWikidataTargetValue } from '../../mapping/core/target-value.js';
 
 function getResourceClassUri(rawValue, fallbackUri = null) {
     if (typeof rawValue === 'string' && /^https?:\/\//i.test(rawValue)) {
@@ -141,7 +142,10 @@ function createValueFingerprint(valueDetails = []) {
         value: detail?.value ?? null,
         language: detail?.language ?? null,
         sourceKey: detail?.sourceKey ?? null,
-        segmentKey: detail?.segmentKey ?? null
+        segmentKey: detail?.segmentKey ?? null,
+        ...(detail?.itemLookup?.method === 'identifier' && {
+            identifier: [detail.itemLookup.propertyId, detail.itemLookup.identifierValue]
+        })
     })));
 }
 
@@ -258,6 +262,16 @@ export function extractPropertyValues(item, keyOrKeyObj, state = null) {
     return extractPropertyValueDetails(item, keyOrKeyObj, state).map(detail => detail.value);
 }
 
+/** Compare authority-linked entries by their identifier when applying a choice to repeated values. */
+export function getComparableReconciliationValue(propertyEntry, index, fallbackValue) {
+    const lookup = propertyEntry?.originalValueDetails?.[index]?.itemLookup;
+    if (lookup?.method === 'identifier') {
+        return JSON.stringify(['identifier', lookup.propertyId, lookup.identifierValue]);
+    }
+    const value = String(propertyEntry?.originalValues?.[index] ?? fallbackValue ?? '').trim();
+    return value && JSON.stringify(['value', value]);
+}
+
 /**
  * Extract value details from Omeka S items, preserving useful metadata like source language.
  * @param {Object} item - Single Omeka S item object
@@ -272,14 +286,13 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
         }
 
         const monolingualPropertyIds = ['P1476', 'P1448', 'P1705', 'P2561', 'P1449', 'P1477', 'P1813', 'P1810', 'P1533'];
-        const externalIdPropertyIds = ['P243', 'P8091', 'P214', 'P213', 'P244', 'P227', 'P269', 'P396', 'P646', 'P345'];
         const timePropertyIds = ['P571', 'P577', 'P569', 'P570', 'P580', 'P582', 'P585', 'P1619', 'P1249'];
 
         if (monolingualPropertyIds.includes(propertyId)) {
             return 'monolingualtext';
         }
 
-        if (externalIdPropertyIds.includes(propertyId)) {
+        if (isExternalIdentifierProperty(propertyId)) {
             return 'external-id';
         }
 
@@ -386,15 +399,6 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
         }));
     }
     
-    const normalizeExternalIdentifier = (rawValue) => {
-        if (rawValue === null || rawValue === undefined) {
-            return rawValue;
-        }
-
-        const detectedIdentifier = detectIdentifier(rawValue, key);
-        return detectedIdentifier?.identifierValue || rawValue;
-    };
-
     const prepareRawValue = (rawValue) => {
         if (key === 'o:resource_class') {
             return hydrateResourceClassValue(rawValue, keyOrKeyObj, state);
@@ -419,10 +423,21 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
             return null;
         }
 
+        const targetValue = resolveWikidataTargetValue(resolvedValue, {
+            key,
+            propertyId: keyOrKeyObj.property?.id,
+            propertyDatatype,
+            automatic: !selectedAtField && (!extractionMode || extractionMode === 'auto')
+        });
+        if (!targetValue) return null;
+
+        const { itemLookup, value } = targetValue;
+        const directItem = itemLookup?.method === 'direct';
+
         return {
-            value: resolvedValue.value,
-            language: resolvedValue.language ?? null,
-            matchedPart: resolvedValue.matchedPart ?? null,
+            ...targetValue,
+            language: directItem ? null : resolvedValue.language ?? null,
+            matchedPart: directItem ? '@id' : resolvedValue.matchedPart ?? null,
             resolvedMode: resolvedValue.resolvedMode ?? extractionMode ?? 'auto',
             sourceType: resolvedValue.sourceType ?? resolvedValue.valueSource ?? null,
             sourceKey: resolvedValue.sourceKey ?? resolvedValue.sourceType ?? resolvedValue.valueSource ?? null,
@@ -432,7 +447,11 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
             segmentLabel: resolvedValue.segmentLabel ?? null,
             segmentPreview: resolvedValue.segmentPreview ?? null,
             segmentKind: resolvedValue.segmentKind ?? null,
-            dedupeKey: resolvedValue.dedupeKey ?? `${String(resolvedValue.value).trim().toLowerCase()}::${resolvedValue.sourceKey ?? resolvedValue.sourceType ?? resolvedValue.valueSource ?? 'value'}`
+            dedupeKey: itemLookup?.method === 'identifier'
+                ? JSON.stringify([resolvedValue.sourceKey, itemLookup.propertyId, itemLookup.identifierValue])
+                : directItem
+                ? `${resolvedValue.sourceKey}::${value}`
+                : resolvedValue.dedupeKey ?? `${String(value).trim().toLowerCase()}::${resolvedValue.sourceKey ?? resolvedValue.sourceType ?? resolvedValue.valueSource ?? 'value'}`
         };
     };
 
@@ -473,13 +492,6 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
         }
     }
 
-    if (propertyDatatype === 'external-id') {
-        extractedDetails = extractedDetails.map(detail => ({
-            ...detail,
-            value: normalizeExternalIdentifier(detail.value)
-        }));
-    }
-
     const seenDedupeKeys = new Set();
     extractedDetails = extractedDetails.filter(detail => {
         const dedupeKey = detail.dedupeKey || `${String(detail.value).trim().toLowerCase()}::${detail.sourceKey || detail.sourceType || 'value'}`;
@@ -513,10 +525,15 @@ export function extractPropertyValueDetails(item, keyOrKeyObj, state = null) {
                 // Apply transformations to each extracted value
                 extractedDetails = extractedDetails.map(detail => {
                     const transformationResult = applyTransformationChain(detail.value, transformationBlocks);
-                    // Get the final transformed value
+                    const value = transformationResult[transformationResult.length - 1]?.value || detail.value;
+                    if (value === detail.value) return detail;
+
                     return {
                         ...detail,
-                        value: transformationResult[transformationResult.length - 1]?.value || detail.value
+                        value,
+                        itemLookup: null,
+                        wasTransformed: true,
+                        reviewMessage: getUrlReviewMessage(value, propertyDatatype)
                     };
                 });
             }
@@ -823,6 +840,25 @@ export function initializeReconciliationDataStructure(data, mappedKeys, state = 
  * @param {Object} [state] - Optional state object for applying transformations
  * @returns {Object} Merged reconciliation data with preserved existing work and new properties
  */
+function migrateLookupFingerprint(existingEntry, freshEntry) {
+    const previousDetails = existingEntry.originalValueDetails;
+    if (!Array.isArray(previousDetails) || previousDetails.length !== freshEntry.originalValueDetails.length) {
+        return existingEntry.valueFingerprint;
+    }
+
+    return createValueFingerprint(previousDetails.map((detail, index) => {
+        const fresh = freshEntry.originalValueDetails[index];
+        if (!detail || detail.itemLookup || fresh.itemLookup?.method !== 'identifier' || detail.originalUrl !== fresh.originalUrl) return detail;
+
+        const usedPreselectedQid = detail.itemMatch?.propertyId === fresh.itemLookup.propertyId && detail.itemMatch.id === detail.value;
+        return {
+            ...detail,
+            itemLookup: fresh.itemLookup,
+            ...(usedPreselectedQid && { value: fresh.value, language: fresh.language })
+        };
+    }));
+}
+
 export function mergeReconciliationData(existingReconciliationData, data, currentMappedKeys, state = null) {
     const mergedData = {};
 
@@ -841,7 +877,7 @@ export function mergeReconciliationData(existingReconciliationData, data, curren
             const canPreserveExistingEntry = existingEntry
                 && (
                     (existingEntry.mappingSignature === freshEntry.mappingSignature
-                        && existingEntry.valueFingerprint === freshEntry.valueFingerprint)
+                        && migrateLookupFingerprint(existingEntry, freshEntry) === freshEntry.valueFingerprint)
                     || (!existingEntry.mappingSignature
                         && JSON.stringify(existingEntry.originalValues || []) === JSON.stringify(freshEntry.originalValues || []))
                 )

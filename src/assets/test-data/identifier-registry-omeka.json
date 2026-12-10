@@ -1,0 +1,28 @@
+[
+  {
+    "@context": { "dcterms": "http://purl.org/dc/terms/" },
+    "@type": ["o:Item"],
+    "o:id": 1,
+    "o:title": "Identifier registry reconciliation test",
+    "dcterms:title": [
+      { "type": "literal", "@value": "Identifier registry reconciliation test", "@language": "en" }
+    ],
+    "dcterms:relation": [
+      { "type": "uri", "@id": "https://gallica.bnf.fr/ark:/12148/btv1b530291367", "o:label": "ARK sample" },
+      { "type": "valuesuggest:oclc:viaf", "@id": "https://viaf.org/viaf/120062731", "o:label": "VIAF sample" },
+      { "type": "valuesuggest:idref:all", "@id": "http://www.idref.fr/028017099/id", "o:label": "IdRef sample" },
+      { "type": "valuesuggest:geonames:geonames", "@id": "https://sws.geonames.org/935877/", "o:label": "GeoNames sample" },
+      { "type": "uri", "@id": "http://id.loc.gov/authorities/names/n79022935", "o:label": "Library of Congress sample" },
+      { "type": "uri", "@id": "https://orcid.org/0000-0002-1003-5675", "o:label": "ORCID sample" },
+      { "type": "uri", "@id": "https://doi.org/10.1371/journal.pone.0029797", "o:label": "DOI sample" },
+      { "type": "uri", "@id": "urn:isbn:9782267027006", "o:label": "ISBN-13 sample" },
+      { "type": "uri", "@id": "urn:isbn:052122151X", "o:label": "ISBN-10 sample" },
+      { "type": "uri", "@id": "https://portal.issn.org/resource/ISSN/0261-3077", "o:label": "ISSN sample" },
+      { "type": "uri", "@id": "https://isni.org/isni/0000000122974701", "o:label": "ISNI sample" },
+      { "type": "uri", "@id": "https://hdl.handle.net/20.500.11794/34239", "o:label": "Handle sample" },
+      { "type": "uri", "@id": "https://search.worldcat.org/title/57722711", "o:label": "OCLC sample" },
+      { "type": "uri", "@id": "https://www.wikidata.org/entity/Q42", "o:label": "Direct Wikidata sample" },
+      { "type": "valuesuggest:lc:iso6391", "@id": "http://id.loc.gov/vocabulary/iso639-1/ja", "o:label": "ISO 639-1 sample" }
+    ]
+  }
+]

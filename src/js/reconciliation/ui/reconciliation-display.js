@@ -4,6 +4,23 @@
  * @module reconciliation/ui/reconciliation-display
  */
 
+import { createElement } from '../../ui/components.js';
+
+/** Create a link to the original authority URL when available. */
+export function createReconciliationSourceLink(sourceUrl, value) {
+    if (typeof sourceUrl !== 'string' || !/^https?:\/\/\S+$/i.test(sourceUrl)) {
+        return null;
+    }
+
+    return createElement('a', {
+        className: 'reconciliation-source-link',
+        href: sourceUrl,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        title: 'Open original source in a new tab'
+    }, sourceUrl === value ? 'Open source URL' : sourceUrl);
+}
+
 /**
  * Factory function to create getPropertyDisplayInfo with state dependency
  * Creates a closure that can access application state for property information lookup
@@ -213,66 +230,6 @@ export function displayAutomaticMatches(matches) {
     } else {
         matchesContainer.style.display = 'none';
         noMatches.style.display = 'block';
-    }
-}
-
-/**
- * Display reconciliation error
- */
-export function displayReconciliationError(error) {
-    const loadingIndicator = document.querySelector('.loading-indicator');
-    const matchesContainer = document.querySelector('.matches-container');
-    const noMatches = document.querySelector('.no-matches');
-    
-    if (loadingIndicator) loadingIndicator.style.display = 'none';
-    if (matchesContainer) matchesContainer.style.display = 'none';
-    if (noMatches) {
-        noMatches.style.display = 'block';
-        noMatches.innerHTML = `
-            <p>Error during reconciliation: ${error.message}</p>
-            <button class="btn secondary" onclick="switchTab('manual')">Try Manual Search</button>
-        `;
-    }
-}
-
-/**
- * Display reconciliation results (compatibility function)
- * Now redirects to the new modal system
- */
-export function displayReconciliationResults(matches, propertyType, value) {
-    
-    // Update the existing matches display if modal is open
-    const existingMatchesContainer = document.getElementById('existing-matches');
-    if (existingMatchesContainer && matches && matches.length > 0) {
-        const topMatches = matches.slice(0, 3);
-        
-        existingMatchesContainer.innerHTML = `
-            <div class="section-title">Existing Matches</div>
-            <div class="matches-list">
-                ${topMatches.map(match => createMatchItemHTML(match)).join('')}
-            </div>
-            ${matches.length > 3 ? `
-                <button class="btn btn-link" onclick="showAllMatches()">Show all ${matches.length} matches</button>
-            ` : ''}
-        `;
-    } else if (existingMatchesContainer) {
-        existingMatchesContainer.innerHTML = `
-            <div class="section-title">Existing Matches</div>
-            <div class="no-matches">No automatic matches found</div>
-        `;
-    }
-}
-
-/**
- * Display high confidence matches (compatibility function)
- */
-export function displayHighConfidenceMatches(matches) {
-    
-    // Filter high confidence matches (score > 80)
-    const highConfidenceMatches = matches.filter(match => (match.score || 0) > 80);
-    
-    if (highConfidenceMatches.length > 0) {
-        displayReconciliationResults(highConfidenceMatches, 'wikibase-item', '');
     }
 }
 

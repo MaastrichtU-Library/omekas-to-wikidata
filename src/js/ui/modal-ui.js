@@ -44,7 +44,7 @@ export function setupModalUI() {
     
     /**
      * Opens a modal with the given content
-     * @param {string} title - The title of the modal
+     * @param {string|HTMLElement} title - The title of the modal
      * @param {string|HTMLElement} content - The content to display in the modal
      * @param {Array} buttons - Array of button configurations
      * @param {Function} onClose - Callback to execute when the modal is closed
@@ -54,7 +54,9 @@ export function setupModalUI() {
         // Set title
         if (modalTitle) {
             // Check if title contains HTML tags
-            if (typeof title === 'string' && title.includes('<')) {
+            if (title instanceof HTMLElement) {
+                modalTitle.replaceChildren(title);
+            } else if (typeof title === 'string' && title.includes('<')) {
                 modalTitle.innerHTML = title;
             } else {
                 modalTitle.textContent = title;
@@ -87,6 +89,9 @@ export function setupModalUI() {
         // Show modal - important: set style directly
         if (modalContainer) {
             modalContainer.style.display = 'flex';
+        }
+        if (modalContent) {
+            modalContent.scrollTop = 0;
         }
         
         

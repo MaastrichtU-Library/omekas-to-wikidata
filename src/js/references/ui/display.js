@@ -242,8 +242,10 @@ export function createReferenceListItem(type, data, totalItems, state = null) {
     }, 'ⓘ');
 
     // Create status indicator on the right
-    const status = createElement('span', {
-        className: 'reference-status',
+    const status = createElement('button', {
+        type: 'button',
+        className: 'reference-status button-link',
+        'aria-pressed': isSelected,
         style: {
             fontSize: '0.85em',
             fontWeight: '500',
@@ -251,7 +253,7 @@ export function createReferenceListItem(type, data, totalItems, state = null) {
             cursor: 'pointer',
             userSelect: 'none'
         }
-    }, isSelected ? 'Selected' : 'Unselected');
+    }, isSelected ? 'Selected for assignment' : 'Select for assignment');
 
     // Create tooltip element
     const tooltip = createTooltip(data.examples, type);
@@ -302,7 +304,8 @@ export function createReferenceListItem(type, data, totalItems, state = null) {
             // Update visual state
             listItem.style.opacity = newIsSelected ? '1' : '0.5';
             keyName.style.textDecoration = newIsSelected ? 'none' : 'line-through';
-            status.textContent = newIsSelected ? 'Selected' : 'Unselected';
+            status.textContent = newIsSelected ? 'Selected for assignment' : 'Select for assignment';
+            status.setAttribute('aria-pressed', newIsSelected);
             status.style.color = newIsSelected ? '#2ecc71' : '#95a5a6';
         });
 
@@ -489,8 +492,10 @@ export function createCustomReferenceListItem(customRef, data, totalItems, state
     }, 'ⓘ');
 
     // Create status indicator on the right
-    const status = createElement('span', {
-        className: 'reference-status',
+    const status = createElement('button', {
+        type: 'button',
+        className: 'reference-status button-link',
+        'aria-pressed': isSelected,
         style: {
             fontSize: '0.85em',
             fontWeight: '500',
@@ -498,7 +503,7 @@ export function createCustomReferenceListItem(customRef, data, totalItems, state
             cursor: 'pointer',
             userSelect: 'none'
         }
-    }, isSelected ? 'Selected' : 'Unselected');
+    }, isSelected ? 'Selected for assignment' : 'Select for assignment');
 
     // Create tooltip element
     const tooltip = createTooltip(data.examples, type);
@@ -549,7 +554,8 @@ export function createCustomReferenceListItem(customRef, data, totalItems, state
             // Update visual state
             listItem.style.opacity = newIsSelected ? '1' : '0.5';
             keyName.style.textDecoration = newIsSelected ? 'none' : 'line-through';
-            status.textContent = newIsSelected ? 'Selected' : 'Unselected';
+            status.textContent = newIsSelected ? 'Selected for assignment' : 'Select for assignment';
+            status.setAttribute('aria-pressed', newIsSelected);
             status.style.color = newIsSelected ? '#2ecc71' : '#95a5a6';
         });
 
@@ -681,7 +687,7 @@ export function renderPropertiesSection(container, totalItems, state) {
             margin: '8px 0 12px 0',
             padding: '0 12px'
         }
-    }, 'Click a property to assign selected references. Click the reference counter of a property to customize which references are assigned.');
+    }, 'Choose sources above. Use Assign selected to set the sources for a property, or open its reference count to manage them individually.');
     section.appendChild(guideText);
 
     // Create list
@@ -757,8 +763,7 @@ function createPropertyListItem(mappedKey, totalItems, state, onReferenceAssignm
     // Create list item
     const listItem = createElement('li', {
         style: {
-            opacity: cannotAcceptReferences ? '0.6' : '1',
-            cursor: cannotAcceptReferences ? 'default' : 'pointer'
+            opacity: cannotAcceptReferences ? '0.6' : '1'
         }
     });
 
@@ -843,70 +848,35 @@ function createPropertyListItem(mappedKey, totalItems, state, onReferenceAssignm
 
     // Create reference count indicator on the right
     const referenceCountText = referenceCount === 1 ? '1 reference' : `${referenceCount} references`;
-    const referenceCountSpan = createElement('span', {
-        className: 'reference-count',
-        style: {
-            fontSize: '0.85em',
-            fontWeight: '500',
-            color: cannotAcceptReferences ? '#95a5a6' : (referenceCount > 0 ? '#2ecc71' : '#95a5a6'),
-            cursor: cannotAcceptReferences ? 'default' : 'pointer',
-            userSelect: 'none'
-        }
-    }, cannotAcceptReferences ? 'No reference accepted' : (referenceCount > 0 ? referenceCountText : 'No references'));
-
-    // Add click handler to reference count to open modal (only if references are allowed)
+    const actions = createElement('div', { className: 'reference-assignment-actions' });
     if (state && !cannotAcceptReferences) {
-        referenceCountSpan.addEventListener('click', (e) => {
-            e.stopPropagation(); // Prevent list item click
-            openPropertyReferenceModal(
-                property.id,
-                property.label,
-                state,
-                onReferenceAssignment
-            );
-        });
-
-        // Add hover effect to reference count
-        referenceCountSpan.addEventListener('mouseenter', () => {
-            referenceCountSpan.style.textDecoration = 'underline';
-        });
-
-        referenceCountSpan.addEventListener('mouseleave', () => {
-            referenceCountSpan.style.textDecoration = 'none';
-        });
-    }
-
-    // Append left section and count to wrapper
-    keyItemCompact.appendChild(leftSection);
-    keyItemCompact.appendChild(referenceCountSpan);
-
-    listItem.appendChild(keyItemCompact);
-
-    // Add click handler for quick-assign (clicking anywhere on list item) - only if references are allowed
-    if (state && !cannotAcceptReferences) {
-        listItem.addEventListener('click', () => {
-            // Get currently selected reference types
-            const selectedReferenceTypes = state.getSelectedReferenceTypes();
-
-            // If no references are selected, remove all references from this property
-            // Otherwise, assign the selected references
-            state.assignReferencesToProperty(property.id, selectedReferenceTypes);
-
-            // Trigger re-render
-            if (onReferenceAssignment) {
-                onReferenceAssignment();
+        const status = referenceCount > 0 ? `${referenceCountText} assigned`
+            : assignedReferences.length > 0 ? 'Assigned sources have no URLs for these records' : 'No references assigned';
+        actions.appendChild(createElement('button', {
+            type: 'button',
+            className: 'reference-count button-link',
+            title: `Manage references for ${property.label}`,
+            onClick: () => openPropertyReferenceModal(property.id, property.label, state, onReferenceAssignment)
+        }, status));
+        actions.appendChild(createElement('button', {
+            type: 'button',
+            className: 'button button--secondary assign-selected-references',
+            'aria-label': `Assign selected references to ${property.label}`,
+            onClick: () => {
+                const selectedTypes = state.getSelectedReferenceTypes();
+                if (!selectedTypes.length) {
+                    showMessage('Select a source before assigning references.', 'info');
+                    return;
+                }
+                state.assignReferencesToProperty(property.id, selectedTypes);
+                onReferenceAssignment?.();
             }
-        });
-
-        // Add hover effect
-        listItem.addEventListener('mouseenter', () => {
-            listItem.style.backgroundColor = '#f5f5f5';
-        });
-
-        listItem.addEventListener('mouseleave', () => {
-            listItem.style.backgroundColor = 'transparent';
-        });
+        }, 'Assign selected'));
+    } else {
+        actions.appendChild(createElement('span', { className: 'reference-count' }, 'References apply to statements'));
     }
+    keyItemCompact.append(leftSection, actions);
+    listItem.appendChild(keyItemCompact);
 
     return listItem;
 }

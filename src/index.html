@@ -71,8 +71,15 @@
             <section id="step1" class="step-content active">
                 <h2>Step 1: Input</h2>
                 <div class="input-container">
+                    <div class="sample-start">
+                        <div>
+                            <strong>New to this tool?</strong>
+                            <span>Practice with two sample records.</span>
+                        </div>
+                        <button id="try-sample" class="button button--primary" type="button">Try a sample</button>
+                    </div>
                     <div class="form-group">
-                        <label for="api-url">API URL:</label>
+                        <label for="api-url">Omeka S items API URL</label>
                         <input type="text" id="api-url" value="https://digitalcollections.library.maastrichtuniversity.nl/api/items?page=1&amp;per_page=25" placeholder="Enter Omeka S API URL (e.g., https://example.org/api/items?page=1&amp;per_page=25)">
                         <label for="api-url-preset">Sample API URLs:</label>
                         <select id="api-url-preset" onchange="if (this.value) document.getElementById('api-url').value = this.value;">
@@ -80,6 +87,8 @@
                             <option value="https://digitalcollections.library.maastrichtuniversity.nl/api/items?page=1&amp;per_page=25">Maastricht University demo</option>
                             <option value="https://radboudcollections.omeka.net/api/items?page=1&amp;per_page=25">Radboud Collections demo</option>
                         </select>
+                        <details class="input-advanced" id="input-advanced">
+                            <summary>Advanced <span>Collection scope and pagination</span></summary>
                         <div class="api-parameter-controls">
                             <div class="api-parameter-groups">
                                 <fieldset class="api-parameter-group api-parameter-group--primary">
@@ -112,6 +121,7 @@
                                 <button id="reset-api-params" class="button button--secondary" type="button">Clear Parameters</button>
                             </div>
                         </div>
+                        </details>
                         <button id="fetch-data" class="button button--primary primary-button">Fetch Data</button>
                         <div class="input-alternatives">
                             <span class="alternative-text">or</span>
@@ -127,7 +137,11 @@
                     <div id="manual-json-area" class="manual-json-input" style="display: none;">
                         <h3>Manual JSON Input</h3>
                         <p>Copy JSON data from your Omeka S API endpoint and paste it below:</p>
-                        <p id="manual-items-api-help" class="manual-template-api-help" hidden>Open the <a id="manual-items-api-link" href="#" target="_blank" rel="noopener noreferrer">items JSON for this selection</a>, then paste the response below.</p>
+                        <p id="manual-items-api-help" class="manual-template-api-help" hidden>
+                            Open the <a id="manual-items-api-link" href="#" target="_blank" rel="noopener noreferrer">items JSON for this selection</a> and paste the response below,
+                            or <button type="button" class="button-link" id="fetch-manual-items-json">fetch it into the box</button>.
+                        </p>
+                        <p id="manual-items-api-status" class="manual-items-api-status" role="status" hidden></p>
                         <textarea id="manual-json-textarea" placeholder="Paste your JSON data here..." rows="10"></textarea>
                         <details class="manual-template-metadata">
                             <summary>Optional: retain custom template field labels</summary>
@@ -276,21 +290,28 @@
                         </div>
                         <div id="reconciliation-progress-details" class="reconciliation-progress-details">Map properties in Step 2 to populate the reconciliation queue.</div>
                     </div>
-                    <div class="reconciliation-language-default" aria-label="Default label language">
+                    <div class="reconciliation-language-default">
                         <div>
-                            <strong>Label language for this set</strong>
-                            <span>Use this when every Label value should receive the same Wikidata language code.</span>
+                            <label for="default-label-language"><strong>Default label language</strong></label>
+                            <span>Use this to fill in missing label languages.</span>
                         </div>
                         <select id="default-label-language">
-                            <option value="">Choose language</option>
+                            <option value="">No default language</option>
                             <option value="nl" data-label="Dutch">Dutch (nl)</option>
                             <option value="en" data-label="English">English (en)</option>
                             <option value="de" data-label="German">German (de)</option>
                             <option value="fr" data-label="French">French (fr)</option>
                         </select>
-                        <button id="apply-label-language" class="button button--secondary secondary-button" type="button">Use for labels</button>
                     </div>
-                    <div class="reconciliation-table-container">
+                    <div class="reconciliation-review-controls">
+                        <label class="reconciliation-review-controls__filter">
+                            <input id="show-needs-review" type="checkbox" aria-controls="reconciliation-values">
+                            <span>Show only values that need review</span>
+                        </label>
+                        <button id="reconcile-next" class="button button--secondary" type="button" disabled>Review next value</button>
+                        <span id="review-filter-empty" role="status" hidden>All values have been reviewed.</span>
+                    </div>
+                    <div class="reconciliation-table-container" id="reconciliation-values">
                         <table class="reconciliation-table">
                             <thead>
                                 <tr id="property-headers">
@@ -340,11 +361,11 @@
                 <div class="export-container">
                     <div class="export-info">
                         <h3>QuickStatements Export</h3>
-                        <p>QuickStatements is a tool for batch editing Wikidata. Configure your export settings below, then copy or download the generated code.</p>
-                        <a href="https://quickstatements.toolforge.org/" target="_blank" class="info-link">Open QuickStatements Tool</a>
-                        <span class="info-separator">|</span>
+                        <p>Review the proposed changes below. Use QuickStatements to run the batch when you are ready to apply it to Wikidata.</p>
                         <a href="https://www.wikidata.org/wiki/Help:QuickStatements" target="_blank" class="info-link">Learn more about QuickStatements</a>
                     </div>
+
+                    <section id="export-summary" class="export-summary" aria-label="Proposed changes" hidden></section>
                     
                     
                     <!-- Validation Display -->
@@ -359,7 +380,7 @@
                             <div class="output-actions">
                                 <button id="copy-quick-statements" class="button button--secondary">Copy to Clipboard</button>
                                 <button id="download-quick-statements" class="button button--secondary">Download as .txt</button>
-                                <button id="open-quick-statements" class="button button--primary">Open in QuickStatements</button>
+                                <button id="open-quick-statements" class="button button--primary">Open batch in QuickStatements</button>
                             </div>
                         </div>
                         <textarea id="quick-statements" readonly rows="12" placeholder="QuickStatements code will appear here"></textarea>

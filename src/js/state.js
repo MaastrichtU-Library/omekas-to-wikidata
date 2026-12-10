@@ -71,6 +71,7 @@ export function setupState() {
         },
         
         // Step 3: Reconciliation
+        labelLanguage: null,
         reconciliationProgress: {
             total: 0,
             completed: 0

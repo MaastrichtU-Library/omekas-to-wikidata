@@ -1,0 +1,46 @@
+[
+  {
+    "@type": ["o:Item"],
+    "@id": "https://example.org/api/items/1",
+    "o:id": 1,
+    "o:title": "IdRef test — Prozor correspondence",
+    "dcterms:title": [
+      { "type": "literal", "@value": "IdRef test — Prozor correspondence", "@language": "en" }
+    ],
+    "dcterms:creator": [
+      {
+        "type": "valuesuggest:idref:all",
+        "@id": "http://www.idref.fr/032274432/id",
+        "o:label": "Strindberg, August (1849-1912)"
+      }
+    ],
+    "dcterms:contributor": [
+      {
+        "type": "valuesuggest:idref:all",
+        "@id": "http://www.idref.fr/028017099/id",
+        "o:label": "Prozor, Maurice (1848-1928). Destinataire de lettres"
+      },
+      {
+        "type": "valuesuggest:idref:all",
+        "@id": "http://www.idref.fr/165197641/id",
+        "o:label": "Prozor, Greta (1886-1978). Propriétaire précédent"
+      }
+    ]
+  },
+  {
+    "@type": ["o:Item"],
+    "@id": "https://example.org/api/items/2",
+    "o:id": 2,
+    "o:title": "IdRef test — August Strindberg control",
+    "dcterms:title": [
+      { "type": "literal", "@value": "IdRef test — August Strindberg control", "@language": "en" }
+    ],
+    "dcterms:creator": [
+      {
+        "type": "uri",
+        "@id": "https://idref.fr/027333779",
+        "o:label": "Strindberg, August (1849-1912)"
+      }
+    ]
+  }
+]

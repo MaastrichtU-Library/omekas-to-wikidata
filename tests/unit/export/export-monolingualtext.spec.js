@@ -5,6 +5,7 @@ describe('steps/export monolingual text output', () => {
   beforeEach(() => {
     document.body.innerHTML = `
       <div class="export-container">
+        <section id="export-summary" hidden></section>
         <div class="quick-statements-output">
           <textarea id="quick-statements"></textarea>
           <button id="copy-quick-statements"></button>
@@ -15,7 +16,7 @@ describe('steps/export monolingual text output', () => {
     `;
   });
 
-  test('exports monolingual text values with a language prefix for regular properties', () => {
+  test('exports monolingual text and counts new, linked, and skipped records in the summary', () => {
     const state = {
       getState: () => ({
         currentStep: 1,
@@ -38,6 +39,20 @@ describe('steps/export monolingual text output', () => {
                 ]
               }
             }
+          },
+          'item-1': {
+            properties: {
+              'dcterms:title::P1476': {
+                reconciled: [{ selectedMatch: { type: 'string', value: 'Linked title' } }]
+              }
+            }
+          },
+          'item-2': {
+            properties: {
+              'dcterms:title::P1476': {
+                reconciled: [{ status: 'skipped' }]
+              }
+            }
           }
         },
         mappings: {
@@ -58,7 +73,7 @@ describe('steps/export monolingual text output', () => {
           itemReferences: {},
           customReferences: []
         },
-        linkedItems: {}
+        linkedItems: { 'item-1': 'Q42' }
       })
     };
 
@@ -67,5 +82,16 @@ describe('steps/export monolingual text output', () => {
 
     expect(document.getElementById('quick-statements').value).toContain('CREATE');
     expect(document.getElementById('quick-statements').value).toContain('LAST\tP1476\ten:"Example Title"');
+    expect(document.getElementById('quick-statements').value).toContain('Q42\tP1476\t"Linked title"');
+    const metrics = Object.fromEntries([...document.querySelectorAll('#export-summary dl div')].map(row => [
+      row.querySelector('dt').textContent, row.querySelector('dd').textContent
+    ]));
+    expect(metrics).toMatchObject({
+      'New items': '1',
+      'Existing items to update': '1',
+      'Changes in the batch': '2',
+      'Values skipped': '1',
+      'Records with no output': '1'
+    });
   });
 });

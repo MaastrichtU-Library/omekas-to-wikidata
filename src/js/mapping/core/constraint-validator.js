@@ -30,13 +30,14 @@ export async function displayPropertyConstraints(propertyId) {
     try {
         // Fetch complete property data with constraints
         const propertyData = await getCompletePropertyData(propertyId);
-        
-        
+        if (!constraintsContainer.isConnected || window.currentMappingSelectedProperty?.id !== propertyId) return;
+
         // Update the selected property with complete data
         window.currentMappingSelectedProperty = {
             ...window.currentMappingSelectedProperty,
             ...propertyData
         };
+        window.updateMappingExtractionUI?.(window.currentMappingSelectedProperty);
         
         // Hide loading
         loadingDiv.style.display = 'none';

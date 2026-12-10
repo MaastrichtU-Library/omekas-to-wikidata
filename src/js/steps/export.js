@@ -84,6 +84,7 @@ const LANGUAGE_PROPERTY_REGEX = /^[LDA][a-z]{2,3}(-[a-z]+)?$/;
  */
 export function setupExportStep(state) {
     const quickStatementsTextarea = document.getElementById('quick-statements');
+    const exportSummary = document.getElementById('export-summary');
     const copyQuickStatementsBtn = document.getElementById('copy-quick-statements');
     // JSON export/import removed for MVP
     // const downloadJsonBtn = document.getElementById('download-json');
@@ -326,13 +327,13 @@ export function setupExportStep(state) {
         return statement;
     }
 
-    function normalizeExternalIdentifierValue(rawValue) {
+    function normalizeExternalIdentifierValue(rawValue, propertyId) {
         if (rawValue === null || rawValue === undefined) {
             return rawValue;
         }
 
         const detectedIdentifier = detectIdentifier(rawValue, 'export');
-        if (detectedIdentifier?.identifierValue) {
+        if (detectedIdentifier?.identifierValue && detectedIdentifier.propertyId === propertyId) {
             return detectedIdentifier.identifierValue;
         }
 
@@ -427,6 +428,32 @@ export function setupExportStep(state) {
     }
     
     // Generate QuickStatements
+    function renderExportSummary(summary) {
+        if (!exportSummary) return;
+        if (!summary) {
+            exportSummary.hidden = true;
+            exportSummary.replaceChildren();
+            return;
+        }
+
+        const metrics = [
+            ['New items', summary.creates],
+            ['Existing items to update', summary.updates.size],
+            ['Changes in the batch', summary.changes],
+            ['Statements with references', summary.referencedChanges],
+            ['Values skipped', summary.skipped],
+            ['Records with no output', summary.omitted]
+        ];
+        exportSummary.replaceChildren(
+            createElement('h4', {}, 'Proposed changes'),
+            createElement('dl', {}, metrics.map(([label, count]) => createElement('div', {}, [
+                createElement('dt', {}, label),
+                createElement('dd', {}, String(count))
+            ])))
+        );
+        exportSummary.hidden = false;
+    }
+
     function generateQuickStatements() {
         if (!quickStatementsTextarea) return;
         
@@ -438,6 +465,7 @@ export function setupExportStep(state) {
         const entitySchema = currentState.entitySchema;
         
         if (!reconciliationData || Object.keys(reconciliationData).length === 0) {
+            renderExportSummary(null);
             quickStatementsTextarea.value = 'No reconciliation data available. Please complete the reconciliation step.';
             updateValidationDisplay({ isValid: false, errors: ['No reconciliation data available'], warnings: [] });
             return;
@@ -445,15 +473,22 @@ export function setupExportStep(state) {
         
         let quickStatementsText = '';
         const errors = [];
+        const summary = { creates: 0, updates: new Set(), changes: 0, referencedChanges: 0, skipped: 0, omitted: 0 };
         
         // Process each item
         Object.keys(reconciliationData).forEach(itemId => {
             const itemData = reconciliationData[itemId];
+            for (const property of Object.values(itemData.properties || {})) {
+                summary.skipped += (property.reconciled || []).filter(value =>
+                    value?.status === 'skipped' || value?.status === 'no-item'
+                ).length;
+            }
 
             try {
                 // Only export items that have at least one reconciled property with selectedMatch
                 // Skip items where all properties were skipped during reconciliation
                 if (!hasValidReconciledProperties(itemData)) {
+                    summary.omitted++;
                     return; // Skip this item entirely
                 }
 
@@ -466,19 +501,7 @@ export function setupExportStep(state) {
                 // Check if item is linked to an existing Wikidata item
                 const linkedQid = currentState.linkedItems ? currentState.linkedItems[itemId] : null;
 
-                var itemPrefix;
-                if (linkedQid) {
-                    // Item is linked to existing Wikidata item - use QID directly, don't create new item
-                    itemPrefix = linkedQid;
-                } else {
-                    // Create new item since it has valid reconciled properties
-                    quickStatementsText += 'CREATE\n';
-
-                    // Label, description, and alias configuration now comes from Mapping/Reconciliation.
-                    // Items will be created without labels - these can be added manually in Wikidata
-
-                    itemPrefix = 'LAST';
-                }
+                const itemPrefix = linkedQid || 'LAST';
 
                 // Collect all statements for this item before outputting them
                 // This allows us to ensure labels are output first
@@ -605,14 +628,14 @@ export function setupExportStep(state) {
                                             value = `${languageCode}:"${escapedValue}"`;
                                         }
                                     } else if (match.datatype === 'external-id') {
-                                        value = escapeQuickStatementsString(normalizeExternalIdentifierValue(match.value));
+                                        value = escapeQuickStatementsString(normalizeExternalIdentifierValue(match.value, originalPropertyId));
                                     } else {
                                         value = escapeQuickStatementsString(match.value);
                                     }
                                 } else if (match.type === 'string') {
                                     // Handle string type reconciliation (from "Accept as String" option)
                                     if (propertyMetadata?.datatype === 'external-id') {
-                                        value = escapeQuickStatementsString(normalizeExternalIdentifierValue(match.value));
+                                        value = escapeQuickStatementsString(normalizeExternalIdentifierValue(match.value, originalPropertyId));
                                     } else {
                                         value = escapeQuickStatementsString(match.value);
                                     }
@@ -629,7 +652,7 @@ export function setupExportStep(state) {
                                     const statement = formatStatement(itemPrefix, currentPropertyId, value, references);
                                     if (statement) {
                                         // Store statement with flag indicating if it's a label
-                                        itemStatements.push({ statement, isLabel });
+                                        itemStatements.push({ statement, isLabel, hasReference: references.some(ref => ref.url) });
                                     }
                                 }
                             } catch (error) {
@@ -656,19 +679,34 @@ export function setupExportStep(state) {
                     return true;
                 });
 
-                // Output statements in sorted order
-                uniqueStatements.forEach(({ statement }) => {
+                if (!uniqueStatements.length) {
+                    summary.omitted++;
+                    return;
+                }
+                if (linkedQid) {
+                    summary.updates.add(linkedQid);
+                } else {
+                    quickStatementsText += 'CREATE\n';
+                    summary.creates++;
+                }
+
+                // Output statements in sorted order and count only changes written to the batch.
+                uniqueStatements.forEach(({ statement, hasReference }) => {
                     quickStatementsText += statement + '\n';
+                    summary.changes++;
+                    if (hasReference) summary.referencedChanges++;
                 });
                 
                 // Add separator between items
                 quickStatementsText += '\n';
             } catch (error) {
+                summary.omitted++;
                 errors.push(`Error processing item ${itemId}: ${error.message}`);
             }
         });
         
         quickStatementsTextarea.value = quickStatementsText;
+        renderExportSummary(summary);
         
         // Validate the generated statements
         const validation = validateQuickStatements(quickStatementsText);
