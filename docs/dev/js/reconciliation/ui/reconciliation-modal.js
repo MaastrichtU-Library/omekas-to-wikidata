@@ -11,7 +11,11 @@
 
 import { createElement } from '../../ui/components.js';
 import { getOmekaFieldFriendlyName } from '../../mapping/core/data-analyzer.js';
+import { getOmekaRecordTitle } from '../../mapping/core/value-parts.js';
+import { isExternalIdentifierProperty } from '../../utils/identifier-detection.js';
 import { searchWikidataItems as searchWikidataItemsByName } from '../../utils/wikidata-search.js';
+import { createReconciliationSourceLink } from './reconciliation-display.js';
+import { getComparableReconciliationValue } from '../core/reconciliation-data.js';
 import { 
     createReconciliationModalByType,
     initializeReconciliationModal,
@@ -19,7 +23,7 @@ import {
     createFallbackModal
 } from './modals/modal-factory.js';
 
-function createModalContextBanner(itemId, property, valueIndex, value, keyObjOrManualProp, mappingId) {
+function createModalContextBanner(itemId, property, valueIndex, value, keyObjOrManualProp, mappingId, valueDetail, dataType) {
     const keyName = keyObjOrManualProp?.key || property;
     const fieldLabel = keyObjOrManualProp?.key
         ? getOmekaFieldFriendlyName(keyObjOrManualProp, keyName)
@@ -47,13 +51,22 @@ function createModalContextBanner(itemId, property, valueIndex, value, keyObjOrM
         className: 'reconciliation-modal-context__target'
     }, `Wikidata target: ${wikidataLabel} (${wikidataId})`));
 
-    banner.appendChild(createElement('div', {
-        className: 'reconciliation-modal-context__value'
-    }, value || 'Empty value'));
+    const original = valueDetail?.originalLabel || valueDetail?.originalText || valueDetail?.originalUri || value;
+    const sourceUrl = valueDetail?.sourceUrl;
+    const valueContext = createElement('div', { className: 'reconciliation-modal-context__value' }, [
+        createElement('strong', { className: 'reconciliation-modal-context__value-label' }, 'Original value'),
+        original !== sourceUrl ? createElement('div', {}, original || 'Empty value') : null,
+        createReconciliationSourceLink(sourceUrl)
+    ]);
+    if (original !== value && !valueDetail?.itemLookup) {
+        valueContext.appendChild(createElement('small', { className: 'reconciliation-modal-context__mapped-value' }, `Mapped value · ${value}`));
+    }
+    banner.appendChild(valueContext);
 
-    banner.appendChild(createElement('div', {
-        className: 'reconciliation-modal-context__shortcuts'
-    }, 'Shortcuts: click a result or press its number (1-9) to choose it; I skips this value.'));
+    const shortcuts = dataType === 'wikibase-item'
+        ? 'Enter uses a single suggestion. Press 1–9 to choose among suggestions or I to skip.'
+        : 'Enter confirms. Use Ctrl+Enter or ⌘+Enter while editing a text area.';
+    banner.appendChild(createElement('div', { className: 'reconciliation-modal-context__shortcuts' }, shortcuts));
 
     return banner;
 }
@@ -104,11 +117,30 @@ function setupReconciliationKeyboardShortcuts(controller) {
     });
 
     document.addEventListener('keydown', event => {
-        if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) {
+        if (event.defaultPrevented || event.isComposing || event.altKey) {
             return;
         }
 
         const target = event.target;
+        if (event.key === 'Enter' && !event.shiftKey && !event.repeat) {
+            const editing = event.ctrlKey || event.metaKey;
+            if (!editing && target instanceof HTMLElement &&
+                target.closest('#modal-container') &&
+                target.matches('button, a[href], textarea, select, [contenteditable="true"], #wikidata-search, #language-search')) {
+                return;
+            }
+
+            const confirm = document.querySelector('#modal-content #confirm-btn:enabled');
+            const matchCards = getVisibleMatchCards();
+            const action = confirm || (matchCards.length === 1 ? matchCards[0] : null);
+            event.preventDefault();
+            if (action) {
+                action.click();
+            }
+            return;
+        }
+
+        if (event.ctrlKey || event.metaKey) return;
         if (target instanceof HTMLElement
             && target.matches('input, textarea, select, [contenteditable="true"]')) {
             return;
@@ -480,11 +512,6 @@ function getPropertyTypeByWikidataId(propertyId) {
         'P1476', 'P1448', 'P1705', 'P2561', 'P1449', 'P1477', 'P1813', 'P1810', 'P1533'
     ];
     
-    // Known external-id properties
-    const externalIdPropertyIds = [
-        'P243', 'P8091', 'P214', 'P213', 'P244', 'P227', 'P269', 'P396', 'P646', 'P345'
-    ];
-    
     // Known time properties
     const timePropertyIds = [
         'P571', 'P577', 'P569', 'P570', 'P580', 'P582', 'P585', 'P1619', 'P1249'
@@ -498,7 +525,7 @@ function getPropertyTypeByWikidataId(propertyId) {
         return 'monolingualtext';
     }
     
-    if (externalIdPropertyIds.includes(propertyId)) {
+    if (isExternalIdentifierProperty(propertyId)) {
         return 'external-id';
     }
     
@@ -562,23 +589,13 @@ function escapeHtml(text) {
     return div.innerHTML;
 }
 
-function normalizeComparableValue(value) {
-    if (value === null || value === undefined) {
-        return '';
-    }
-
-    return String(value).trim();
-}
-
 function countIdenticalValuesInMapping(currentState, context) {
     if (!currentState?.reconciliationData || !context?.itemId || !context?.mappingId) {
         return 0;
     }
 
-    const referenceValue = normalizeComparableValue(
-        currentState.reconciliationData?.[context.itemId]?.properties?.[context.mappingId]?.originalValues?.[context.valueIndex]
-        ?? context.originalValue
-    );
+    const referenceEntry = currentState.reconciliationData[context.itemId]?.properties?.[context.mappingId];
+    const referenceValue = getComparableReconciliationValue(referenceEntry, context.valueIndex, context.originalValue);
 
     if (!referenceValue) {
         return 0;
@@ -592,8 +609,8 @@ function countIdenticalValuesInMapping(currentState, context) {
             return;
         }
 
-        propData.originalValues.forEach(originalValue => {
-            if (normalizeComparableValue(originalValue) === referenceValue) {
+        propData.originalValues.forEach((_, index) => {
+            if (getComparableReconciliationValue(propData, index) === referenceValue) {
                 count++;
             }
         });
@@ -1057,7 +1074,6 @@ export function createReconciliationModalContentFactory(dependencies) {
 export function createOpenReconciliationModalFactory(dependencies) {
     const {
         modalUI,
-        performAutomaticReconciliation,
         setupDynamicDatePrecision,
         setupAutoAdvanceToggle,
         createReconciliationModalContent,
@@ -1103,13 +1119,16 @@ export function createOpenReconciliationModalFactory(dependencies) {
 
         // Get existing matches from reconciliation data if available
         let existingMatches = null;
-        let existingCellData = null;
         const currentState = state.getState();
         const reconciliationData = currentState.reconciliationData || currentState.reconciliation?.data || {};
+        const propertyEntry = reconciliationData[itemId]?.properties?.[mappingId];
+        const valueDetail = propertyEntry?.originalValueDetails?.[valueIndex];
+        const recordTitle = getOmekaRecordTitle(reconciliationData[itemId]?.originalData);
+        const itemLookup = valueDetail?.itemLookup;
+        window.currentModalContext.itemLookup = itemLookup;
 
-        if (reconciliationData[itemId] && reconciliationData[itemId].properties[mappingId] &&
-            reconciliationData[itemId].properties[mappingId].reconciled[valueIndex]) {
-            existingCellData = reconciliationData[itemId].properties[mappingId].reconciled[valueIndex];
+        const existingCellData = propertyEntry?.reconciled?.[valueIndex];
+        if (existingCellData) {
             existingMatches = existingCellData.matches;
             window.currentModalContext.existingMatches = existingMatches;
             window.currentModalContext.currentStatus = existingCellData.status || 'pending';
@@ -1119,7 +1138,7 @@ export function createOpenReconciliationModalFactory(dependencies) {
         // Create modal content
         const modalElement = createReconciliationModal(itemId, property, valueIndex, value, keyObjOrManualProp?.property, existingMatches, state, mappingId);
         modalElement.insertBefore(
-            createModalContextBanner(itemId, property, valueIndex, value, keyObjOrManualProp, mappingId),
+            createModalContextBanner(itemId, property, valueIndex, value, keyObjOrManualProp, mappingId, valueDetail, dataType),
             modalElement.firstChild
         );
 
@@ -1128,7 +1147,8 @@ export function createOpenReconciliationModalFactory(dependencies) {
         setupReconciliationKeyboardShortcuts(shortcutController);
 
         // Open modal using the modal UI system
-        modalUI.openModal('Reconcile Value', modalElement.innerHTML, [], () => {
+        const modalTitle = recordTitle ? createElement('span', { className: 'reconciliation-record-title' }, recordTitle) : 'Reconcile Value';
+        modalUI.openModal(modalTitle, modalElement.innerHTML, [], () => {
             shortcutController?.abort();
             shortcutController = null;
             currentReconciliationCell = null;
@@ -1147,6 +1167,7 @@ export function createOpenReconciliationModalFactory(dependencies) {
             dataType: dataType,
             modalType: dataType,
             existingMatches: existingMatches,
+            itemLookup,
             currentStatus: existingCellData?.status || 'pending',
             currentSelection: existingCellData?.selectedMatch || null,
             applyToIdenticalValues: false
@@ -1259,12 +1280,6 @@ export function createOpenReconciliationModalFactory(dependencies) {
             }, delay);
         });
 
-        // Start automatic reconciliation for Wikidata items
-        // Only if we don't already have existing matches from reconciliation API
-        // Note: dataType already declared above, reusing it
-        if (dataType === 'wikibase-item' && (!existingMatches || existingMatches.length === 0)) {
-            await performAutomaticReconciliation(value, property, itemId, valueIndex, mappingId);
-        }
     };
 }
 

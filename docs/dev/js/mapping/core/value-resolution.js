@@ -4,13 +4,18 @@
  * @module mapping/core/value-resolution
  */
 
+import { getValueCandidates, getSourceUrl, LABEL_VALUE_FIELDS, LITERAL_VALUE_FIELDS, URI_VALUE_FIELDS, SKIP_PROFILE_FIELDS } from './value-parts.js';
+
 export const EXTRACTION_MODES = Object.freeze({
     AUTO: 'auto',
     DISPLAY_TEXT: 'display_text',
     AUTHORITY_LABEL: 'authority_label',
     IDENTIFIER_OR_URI: 'identifier_or_uri',
     LITERAL_VALUE: 'literal_value',
-    URI_ONLY: 'uri_only'
+    URI_ONLY: 'uri_only',
+    LABEL_ONLY: 'label_only',
+    SOURCE_URL: 'source_url',
+    DETECTED_IDENTIFIER: 'detected_identifier'
 });
 
 export const VALUE_SOURCE_TYPES = Object.freeze({
@@ -101,10 +106,6 @@ const SOURCE_LABEL_OVERRIDES = new Map([
     ['uri', 'URL']
 ]);
 
-const LABEL_VALUE_FIELDS = ['o:label', 'display_title', 'label', 'name', 'title'];
-const LITERAL_VALUE_FIELDS = ['@value', 'value'];
-const URI_VALUE_FIELDS = ['@id', 'id'];
-const SKIP_PROFILE_FIELDS = new Set(['property_id', 'type', 'is_public']);
 const AUTHORITY_URI_PATTERNS = [
     /viaf\.org/i,
     /geonames\.org/i,
@@ -396,85 +397,6 @@ function formatHumanList(values) {
     return `${values.slice(0, -1).join(', ')}, and ${values[values.length - 1]}`;
 }
 
-function getValueCandidates(rawValue) {
-    const emptyResult = {
-        labelValue: null,
-        literalValue: null,
-        uriValue: null,
-        fallbackValue: null,
-        language: null
-    };
-
-    if (rawValue === null || rawValue === undefined) {
-        return emptyResult;
-    }
-
-    if (typeof rawValue === 'string' || typeof rawValue === 'number' || typeof rawValue === 'boolean') {
-        const value = String(rawValue);
-        return {
-            ...emptyResult,
-            literalValue: value,
-            fallbackValue: value
-        };
-    }
-
-    if (Array.isArray(rawValue)) {
-        for (const entry of rawValue) {
-            const resolvedEntry = getValueCandidates(entry);
-            if (resolvedEntry.labelValue || resolvedEntry.literalValue || resolvedEntry.uriValue || resolvedEntry.fallbackValue) {
-                return resolvedEntry;
-            }
-        }
-        return emptyResult;
-    }
-
-    if (typeof rawValue !== 'object') {
-        const value = String(rawValue);
-        return {
-            ...emptyResult,
-            fallbackValue: value
-        };
-    }
-
-    const language = typeof rawValue['@language'] === 'string' && rawValue['@language'].trim()
-        ? rawValue['@language'].trim()
-        : typeof rawValue.language === 'string' && rawValue.language.trim()
-            ? rawValue.language.trim()
-            : null;
-
-    const labelValue = LABEL_VALUE_FIELDS
-        .map(field => rawValue[field])
-        .find(candidate => candidate !== undefined && candidate !== null && String(candidate).trim() !== '');
-
-    const literalValue = LITERAL_VALUE_FIELDS
-        .map(field => rawValue[field])
-        .find(candidate => candidate !== undefined && candidate !== null && String(candidate).trim() !== '');
-
-    const uriValue = URI_VALUE_FIELDS
-        .map(field => rawValue[field])
-        .find(candidate => candidate !== undefined && candidate !== null && String(candidate).trim() !== '');
-
-    let fallbackValue = null;
-    for (const [field, fieldValue] of Object.entries(rawValue)) {
-        if (SKIP_PROFILE_FIELDS.has(field)) {
-            continue;
-        }
-
-        if (typeof fieldValue === 'string' && fieldValue.trim() !== '') {
-            fallbackValue = fieldValue;
-            break;
-        }
-    }
-
-    return {
-        labelValue: labelValue !== undefined && labelValue !== null ? String(labelValue) : null,
-        literalValue: literalValue !== undefined && literalValue !== null ? String(literalValue) : null,
-        uriValue: uriValue !== undefined && uriValue !== null ? String(uriValue) : null,
-        fallbackValue: fallbackValue !== undefined && fallbackValue !== null ? String(fallbackValue) : null,
-        language
-    };
-}
-
 export function getExtractionModeLabel(mode) {
     const labels = {
         [EXTRACTION_MODES.AUTO]: 'Automatic',
@@ -482,7 +404,10 @@ export function getExtractionModeLabel(mode) {
         [EXTRACTION_MODES.AUTHORITY_LABEL]: 'Authority label only',
         [EXTRACTION_MODES.IDENTIFIER_OR_URI]: 'Identifier or URL',
         [EXTRACTION_MODES.LITERAL_VALUE]: 'Literal text only',
-        [EXTRACTION_MODES.URI_ONLY]: 'URL only'
+        [EXTRACTION_MODES.URI_ONLY]: 'URL only',
+        [EXTRACTION_MODES.LABEL_ONLY]: 'Use label',
+        [EXTRACTION_MODES.SOURCE_URL]: 'Use source URL',
+        [EXTRACTION_MODES.DETECTED_IDENTIFIER]: 'Use detected identifier'
     };
 
     return labels[mode] || mode;
@@ -514,16 +439,12 @@ export function getValueSourceTypeLabel(sourceType) {
     return labels[sourceType] || sourceType;
 }
 
-export function getValueSourceTypeDescription(sourceType, propertyDatatype = null) {
+export function getValueSourceTypeDescription(sourceType) {
     const descriptions = {
         [VALUE_SOURCE_TYPES.LITERAL]: 'Include plain text value segments with no linked authority or Wikidata URI behind them.',
-        [VALUE_SOURCE_TYPES.WIKIDATA]: propertyDatatype === 'wikibase-item'
-            ? 'Include value segments that already point directly to a Wikidata entity URI. They will reconcile using their readable label text.'
-            : 'Keep value segments that already point directly to a Wikidata entity URI available when relevant. They still reconcile using readable label text.',
-        [VALUE_SOURCE_TYPES.AUTHORITY]: 'Include value segments that point to an authority or ValueSuggest URI. They reconcile using readable label text rather than the raw URI.',
-        [VALUE_SOURCE_TYPES.URI]: propertyDatatype === 'url' || propertyDatatype === 'external-id'
-            ? 'Include standalone URL-valued segments whose main value is the URL or identifier itself.'
-            : 'Include standalone URL-valued segments that are not linked authority entities.'
+        [VALUE_SOURCE_TYPES.WIKIDATA]: 'Include entries linked to a Wikidata item.',
+        [VALUE_SOURCE_TYPES.AUTHORITY]: 'Include authority-linked entries and their available labels and URLs.',
+        [VALUE_SOURCE_TYPES.URI]: 'Include entries stored as a URL, with an optional label.'
     };
 
     return descriptions[sourceType] || '';
@@ -866,9 +787,10 @@ function extractFieldOverrideValue(rawValue, selectedAtField) {
         }
 
         const sourceMetadata = getValueSourceMetadata(rawValue);
+        const candidates = getValueCandidates(rawValue);
         const segmentMetadata = getSegmentMetadata(rawValue, {
             sourceMetadata,
-            candidates: getValueCandidates(rawValue),
+            candidates,
             matchedPart: selectedAtField,
             candidateValue: overrideValue
         });
@@ -879,6 +801,7 @@ function extractFieldOverrideValue(rawValue, selectedAtField) {
                 : null,
             matchedPart: selectedAtField,
             resolvedMode: 'field_override',
+            sourceParts: candidates,
             sourceType: sourceMetadata.sourceType,
             sourceKey: sourceMetadata.sourceKey,
             sourceLabel: sourceMetadata.sourceLabel,
@@ -957,22 +880,35 @@ export function resolveOmekaValue(rawValue, options = {}) {
     }
 
     const sourceMetadata = getValueSourceMetadata(rawValue);
+    const candidates = getValueCandidates(rawValue);
+    const sourceUrl = getSourceUrl(candidates);
     const automaticModeBySource = {
         [VALUE_SOURCE_TYPES.WIKIDATA]: EXTRACTION_MODES.DISPLAY_TEXT,
         [VALUE_SOURCE_TYPES.AUTHORITY]: EXTRACTION_MODES.AUTHORITY_LABEL,
         [VALUE_SOURCE_TYPES.LITERAL]: EXTRACTION_MODES.LITERAL_VALUE,
         [VALUE_SOURCE_TYPES.URI]: EXTRACTION_MODES.URI_ONLY
     };
-    const automaticMode = propertyDatatype === 'external-id'
-        ? EXTRACTION_MODES.IDENTIFIER_OR_URI
-        : (automaticModeBySource[sourceMetadata.sourceType]
-            || getDefaultExtractionMode(fieldProfile ?? buildObservedFieldProfile(rawValue), propertyDatatype));
+    const automaticModeByTarget = {
+        'external-id': EXTRACTION_MODES.IDENTIFIER_OR_URI,
+        'wikibase-item': EXTRACTION_MODES.DISPLAY_TEXT,
+        monolingualtext: EXTRACTION_MODES.DISPLAY_TEXT,
+        string: EXTRACTION_MODES.DISPLAY_TEXT,
+        url: sourceUrl ? EXTRACTION_MODES.SOURCE_URL : EXTRACTION_MODES.DISPLAY_TEXT
+    };
+    const resourceMode = typeof rawValue?.type === 'string' && rawValue.type.startsWith('resource') && candidates.labelValue
+        ? EXTRACTION_MODES.DISPLAY_TEXT
+        : null;
+    const automaticMode = automaticModeByTarget[propertyDatatype]
+        || resourceMode
+        || automaticModeBySource[sourceMetadata.sourceType]
+        || getDefaultExtractionMode(fieldProfile ?? buildObservedFieldProfile(rawValue), propertyDatatype);
     const effectiveMode = extractionMode === EXTRACTION_MODES.AUTO
         ? automaticMode
         : extractionMode;
 
-    const candidates = getValueCandidates(rawValue);
     const modePriority = {
+        [EXTRACTION_MODES.LABEL_ONLY]: [['labelValue', 'o:label']],
+        [EXTRACTION_MODES.SOURCE_URL]: [['sourceUrl', sourceUrl === candidates.uriValue ? '@id' : '@value']],
         [EXTRACTION_MODES.DISPLAY_TEXT]: [
             ['labelValue', 'o:label'],
             ['literalValue', '@value'],
@@ -1004,9 +940,12 @@ export function resolveOmekaValue(rawValue, options = {}) {
         ]
     };
 
-    const priority = modePriority[effectiveMode] || modePriority[EXTRACTION_MODES.DISPLAY_TEXT];
+    const candidateMode = effectiveMode === EXTRACTION_MODES.DETECTED_IDENTIFIER
+        ? EXTRACTION_MODES.IDENTIFIER_OR_URI
+        : effectiveMode;
+    const priority = modePriority[candidateMode] || modePriority[EXTRACTION_MODES.DISPLAY_TEXT];
     for (const [candidateKey, matchedPart] of priority) {
-        const candidateValue = candidates[candidateKey];
+        const candidateValue = candidateKey === 'sourceUrl' ? sourceUrl : candidates[candidateKey];
         if (candidateValue !== null && candidateValue !== undefined && String(candidateValue).trim() !== '') {
             const segmentMetadata = getSegmentMetadata(rawValue, {
                 sourceMetadata,
@@ -1019,6 +958,7 @@ export function resolveOmekaValue(rawValue, options = {}) {
                 language: candidateKey === 'literalValue' ? candidates.language : null,
                 matchedPart,
                 resolvedMode: effectiveMode,
+                sourceParts: candidates,
                 valueSource: sourceMetadata.sourceType,
                 sourceType: sourceMetadata.sourceType,
                 sourceKey: sourceMetadata.sourceKey,

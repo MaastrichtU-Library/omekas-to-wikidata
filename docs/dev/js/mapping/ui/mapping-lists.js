@@ -16,7 +16,6 @@ import {
 } from '../core/data-analyzer.js';
 import { getCompletePropertyData } from '../../api/wikidata.js';
 import { createIdentifierMapping } from '../../utils/identifier-detection.js';
-import { processItemsForValueIdentifiers } from '../../utils/value-processor.js';
 
 // Get DOM elements that are used across functions
 const nonLinkedKeysList = document.getElementById('non-linked-keys');
@@ -254,21 +253,13 @@ export async function populateLists(state) {
         }
     }
 
-    // Process value-level identifiers in the fetched data
-    const processedData = await processItemsForValueIdentifiers(currentState.fetchedData);
-
-    // Update state with processed data (maintains original fetchedData reference)
-    if (processedData !== currentState.fetchedData) {
-        state.updateState('fetchedData', processedData);
-    }
-
     // Analyze all keys from the complete dataset (respect ordering mode)
     const analysisOptions = { sortMode };
     if (sortMode === 'template') {
         analysisOptions.resourceTemplates = currentState.resourceTemplates;
         analysisOptions.selectedTemplateIds = currentState.selectedTemplates;
     }
-    const keyAnalysis = await extractAndAnalyzeKeys(processedData, analysisOptions);
+    const keyAnalysis = await extractAndAnalyzeKeys(currentState.fetchedData, analysisOptions);
     const keyAnalysisByKey = new Map(keyAnalysis.map(entry => [entry.key, entry]));
 
     // Build a stable order index map based on analyzer output
@@ -351,7 +342,7 @@ export async function populateLists(state) {
             const mappingPromises = identifierFields.map(async (keyObj) => {
                 // Add identifiers without a known property ID to non-linked keys
                 // These include Wikidata entities and ISO language codes that need manual mapping
-                if (keyObj.identifierInfo.propertyId === null) {
+                if (keyObj.identifierInfo.propertyId === null || keyObj.identifierInfo.autoMap === false) {
                     console.info(
                         `Adding identifier field '${keyObj.key}' to non-linked keys: ` +
                         `Detected as ${keyObj.identifierInfo.type} (${keyObj.identifierInfo.label}) ` +
@@ -373,18 +364,13 @@ export async function populateLists(state) {
                 return {
                     ...keyObj,
                     property: mappingObj.property,
-                    mappingId: state.generateMappingId(
-                        keyObj.key,
-                        mappingObj.property.id,
-                        mappingObj.selectedAtField,
-                        mappingObj.selectedObjectIndex
-                    ),
+                    mappingId: state.generateMappingId(keyObj.key, mappingObj.property.id),
                     mappedAt: mappingObj.mappedAt,
                     autoMapped: true,
                     identifierType: mappingObj.identifierType,
                     displayName: mappingObj.displayName,
                     sampleValue: mappingObj.sampleValue,
-                    selectedAtField: mappingObj.selectedAtField,
+                    extractionMode: mappingObj.extractionMode,
                     availableFields: mappingObj.availableFields
                 };
             });
@@ -429,12 +415,9 @@ export async function populateLists(state) {
     
     // If we auto-mapped any keys, show a enhanced message
     if (autoMappedKeys.length > 0) {
-        const identifierTypes = [...new Set(autoMappedKeys.map(k => k.identifierType))].join(', ');
-        const constraintsFetched = autoMappedKeys.filter(k => k.property.constraintsFetched).length;
-        
         showMessage(
-            `Auto-mapped ${autoMappedKeys.length} identifier field(s): ${identifierTypes} (${constraintsFetched}/${autoMappedKeys.length} with constraints)`,
-            'success',
+            'Identifier mappings were suggested. Review them under Mapped Keys.',
+            'info',
             6000
         );
     }
@@ -628,6 +611,21 @@ export function populateKeyList(listElement, keys, type) {
                 className: 'property-info'
             }, ` → ${sourceSummary}`);
             keyDisplay.appendChild(propertyInfo);
+            if (keyData.autoMapped) {
+                keyDisplay.appendChild(createElement('span', {
+                    className: 'suggested-mapping-label'
+                }, 'Suggested from identifier'));
+                if (!keyData.notInCurrentDataset) {
+                    keyDisplay.appendChild(createElement('button', {
+                        type: 'button',
+                        className: 'button-link review-mapping-button',
+                        onClick: event => {
+                            event.stopPropagation();
+                            window.openMappingModal(keyData);
+                        }
+                    }, 'Review mapping'));
+                }
+            }
         }
         
         // Show frequency information at the end
@@ -823,6 +821,7 @@ export function mapKeyToProperty(keyData, property, state) {
     const mappedKey = {
         ...keyData,
         property: property,
+        autoMapped: false,
         extractionMode: keyData.extractionMode || 'auto',
         includedSegments: keyData.includedSegments || undefined,
         includedSegmentLabels: includedSegmentLabels.length > 0 ? includedSegmentLabels : undefined,

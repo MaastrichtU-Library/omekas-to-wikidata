@@ -1,334 +1,145 @@
-/**
- * Identifier Resolution Service
- * Resolves various identifier types to Wikidata items using SPARQL queries
- * @module utils/identifier-resolver
- */
+/** Resolve registry identifiers to reviewable Wikidata candidates. */
 
-const WIKIDATA_SPARQL_ENDPOINT = 'https://query.wikidata.org/sparql';
+import { fetchEntityLabels } from '../api/wikidata.js';
+import { IDENTIFIER_PROPERTY_MAPPINGS } from './identifier-detection.js';
 
-/**
- * Cache for resolved identifiers to avoid redundant SPARQL queries
- */
+const WIKIDATA_QUERY_ENDPOINT = 'https://query.wikidata.org/sparql';
+const SCHOLARLY_QUERY_ENDPOINT = 'https://query-scholarly.wikidata.org/sparql';
+const CANDIDATE_LIMIT = 10;
 const resolutionCache = new Map();
+const pendingRequests = [];
+let activeRequests = 0;
 
-/**
- * Execute SPARQL query against Wikidata
- * @param {string} query - SPARQL query
- * @returns {Promise<Object>} Query results
- */
-async function executeSparqlQuery(query) {
-    const url = `${WIKIDATA_SPARQL_ENDPOINT}?query=${encodeURIComponent(query)}&format=json`;
-    
-    try {
-        const response = await fetch(url, {
-            headers: {
-                'Accept': 'application/sparql-results+json',
-                'User-Agent': 'OmekaS-to-Wikidata-Converter/1.0'
+function startNextRequest() {
+    if (activeRequests < 4) void pendingRequests.shift()?.();
+}
+
+function scheduleRequest(request) {
+    return new Promise((resolve, reject) => {
+        pendingRequests.push(async () => {
+            activeRequests++;
+            try {
+                resolve(await request());
+            } catch (error) {
+                reject(error);
+            } finally {
+                activeRequests--;
+                startNextRequest();
             }
         });
-        
-        if (!response.ok) {
-            throw new Error(`SPARQL query failed: ${response.status}`);
-        }
-        
-        return await response.json();
-    } catch (error) {
-        console.error('SPARQL query error:', error);
-        throw error;
-    }
+        startNextRequest();
+    });
 }
 
-/**
- * Resolve VIAF identifier to Wikidata item
- * @param {string} viafId - VIAF identifier
- * @returns {Promise<string|null>} Wikidata Q-number or null
- */
-export async function resolveVIAFToWikidata(viafId) {
-    const cacheKey = `viaf:${viafId}`;
-    if (resolutionCache.has(cacheKey)) {
-        return resolutionCache.get(cacheKey);
+export function getItemLookup(detection) {
+    if (!detection) return null;
+    const { type, identifierValue, label } = detection;
+    const rule = IDENTIFIER_PROPERTY_MAPPINGS[type];
+    if (!rule || detection.confidence !== 1) return null;
+
+    if (type === 'wikidata' && /^Q[1-9]\d*$/.test(identifierValue)) {
+        return { method: 'direct', id: identifierValue };
     }
-    
-    const query = `
-        SELECT ?item WHERE {
-            ?item wdt:P214 "${viafId}" .
-        }
-        LIMIT 1
-    `;
-    
+
+    if (!rule.propertyId || rule.lookup === false) return null;
+    return { method: 'identifier', type, propertyId: rule.propertyId, identifierValue, label };
+}
+
+export function describeItemLookup(lookup) {
+    return lookup.method === 'direct' ? 'Direct Wikidata link' : `${lookup.label} (${lookup.propertyId})`;
+}
+
+async function fetchBindings(endpoint, query) {
+    const url = new URL(endpoint);
+    url.searchParams.set('query', query);
+    url.searchParams.set('format', 'json');
+
+    const response = await fetch(url, {
+        headers: { Accept: 'application/sparql-results+json' },
+        signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error(`Wikidata identifier lookup returned ${response.status}`);
+
+    const { results: { bindings } } = await response.json();
+    return bindings;
+}
+
+async function fetchIdentifierMatches(lookup) {
+    const { propertyId, type, identifierValue } = lookup;
+    if (!/^P[1-9]\d*$/.test(propertyId)) return { status: 'unavailable', matches: [] };
+
+    const rule = IDENTIFIER_PROPERTY_MAPPINGS[type];
+    const lookupValues = rule?.lookupValues?.(identifierValue) ?? [identifierValue];
+    const literals = lookupValues.map(value => JSON.stringify(value)).join(' ');
+    const query = `SELECT ?item ?itemLabel ?itemDescription WHERE {
+        { SELECT DISTINCT ?item WHERE {
+            VALUES ?identifier { ${literals} }
+            ?item wdt:${propertyId} ?identifier .
+        } LIMIT ${CANDIDATE_LIMIT + 1} }
+        SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,fr" . }
+    }`;
+    const endpoints = [WIKIDATA_QUERY_ENDPOINT];
+    if (rule?.scholarly) endpoints.push(SCHOLARLY_QUERY_ENDPOINT);
+    const responses = await Promise.allSettled(endpoints.map(endpoint => scheduleRequest(() => fetchBindings(endpoint, query))));
+    const incomplete = responses.some(response => response.status === 'rejected');
+    const bindings = responses.flatMap(response => response.status === 'fulfilled' ? response.value : []);
+    const candidates = new Map();
+    for (const binding of bindings) {
+        const id = binding.item?.value?.match(/^https?:\/\/www\.wikidata\.org\/entity\/(Q[1-9]\d*)$/)?.[1];
+        if (!id || candidates.has(id)) continue;
+        candidates.set(id, {
+            id,
+            label: binding.itemLabel?.value || id,
+            description: binding.itemDescription?.value || '',
+            matchReason: `Exact ${describeItemLookup(lookup)} match`,
+            requiresReview: true,
+            score: 100
+        });
+    }
+
+    return {
+        status: candidates.size === 0 ? incomplete ? 'unavailable' : 'no-match' : candidates.size === 1 ? 'matched' : 'ambiguous',
+        matches: [...candidates.values()].slice(0, CANDIDATE_LIMIT),
+        moreMatches: candidates.size > CANDIDATE_LIMIT,
+        incomplete
+    };
+}
+
+async function fetchDirectMatch(lookup) {
+    const labels = await fetchEntityLabels([lookup.id]);
+    return {
+        status: 'matched',
+        matches: [{
+            id: lookup.id,
+            label: labels[lookup.id] || lookup.id,
+            description: '',
+            matchReason: 'Direct Wikidata link',
+            requiresReview: true,
+            score: 100
+        }]
+    };
+}
+
+/** Reuse Mapping lookups during review. Failed requests can be retried. */
+export async function resolveItemCandidates(lookup) {
+    if (!lookup) return { status: 'no-match', matches: [] };
+    const key = lookup.method === 'direct'
+        ? lookup.id
+        : JSON.stringify([lookup.propertyId, lookup.identifierValue]);
+    let request = resolutionCache.get(key);
+    if (!request) {
+        request = lookup.method === 'direct'
+            ? scheduleRequest(() => fetchDirectMatch(lookup))
+            : fetchIdentifierMatches(lookup);
+        resolutionCache.set(key, request);
+    }
+
     try {
-        const result = await executeSparqlQuery(query);
-        if (result.results?.bindings?.length > 0) {
-            const itemUri = result.results.bindings[0].item.value;
-            const qNumber = itemUri.split('/').pop();
-            resolutionCache.set(cacheKey, qNumber);
-            return qNumber;
-        }
-    } catch (error) {
-        console.error(`Failed to resolve VIAF ${viafId}:`, error);
+        const result = await request;
+        if ((result.incomplete || result.status === 'unavailable') && resolutionCache.get(key) === request) resolutionCache.delete(key);
+        return result;
+    } catch {
+        if (resolutionCache.get(key) === request) resolutionCache.delete(key);
+        return { status: 'unavailable', matches: [] };
     }
-    
-    resolutionCache.set(cacheKey, null);
-    return null;
-}
-
-/**
- * Resolve GeoNames identifier to Wikidata item
- * @param {string} geonamesId - GeoNames identifier
- * @returns {Promise<string|null>} Wikidata Q-number or null
- */
-export async function resolveGeoNamesToWikidata(geonamesId) {
-    const cacheKey = `geonames:${geonamesId}`;
-    if (resolutionCache.has(cacheKey)) {
-        return resolutionCache.get(cacheKey);
-    }
-    
-    const query = `
-        SELECT ?item WHERE {
-            ?item wdt:P1566 "${geonamesId}" .
-        }
-        LIMIT 1
-    `;
-    
-    try {
-        const result = await executeSparqlQuery(query);
-        if (result.results?.bindings?.length > 0) {
-            const itemUri = result.results.bindings[0].item.value;
-            const qNumber = itemUri.split('/').pop();
-            resolutionCache.set(cacheKey, qNumber);
-            return qNumber;
-        }
-    } catch (error) {
-        console.error(`Failed to resolve GeoNames ${geonamesId}:`, error);
-    }
-    
-    resolutionCache.set(cacheKey, null);
-    return null;
-}
-
-/**
- * Resolve OCLC identifier to Wikidata item
- * @param {string} oclcId - OCLC identifier
- * @returns {Promise<string|null>} Wikidata Q-number or null
- */
-export async function resolveOCLCToWikidata(oclcId) {
-    const cacheKey = `oclc:${oclcId}`;
-    if (resolutionCache.has(cacheKey)) {
-        return resolutionCache.get(cacheKey);
-    }
-    
-    const query = `
-        SELECT ?item WHERE {
-            ?item wdt:P243 "${oclcId}" .
-        }
-        LIMIT 1
-    `;
-    
-    try {
-        const result = await executeSparqlQuery(query);
-        if (result.results?.bindings?.length > 0) {
-            const itemUri = result.results.bindings[0].item.value;
-            const qNumber = itemUri.split('/').pop();
-            resolutionCache.set(cacheKey, qNumber);
-            return qNumber;
-        }
-    } catch (error) {
-        console.error(`Failed to resolve OCLC ${oclcId}:`, error);
-    }
-    
-    resolutionCache.set(cacheKey, null);
-    return null;
-}
-
-/**
- * Resolve Library of Congress identifier to Wikidata item
- * @param {string} locId - Library of Congress identifier
- * @returns {Promise<string|null>} Wikidata Q-number or null
- */
-export async function resolveLocToWikidata(locId) {
-    const cacheKey = `loc:${locId}`;
-    if (resolutionCache.has(cacheKey)) {
-        return resolutionCache.get(cacheKey);
-    }
-    
-    const query = `
-        SELECT ?item WHERE {
-            ?item wdt:P244 "${locId}" .
-        }
-        LIMIT 1
-    `;
-    
-    try {
-        const result = await executeSparqlQuery(query);
-        if (result.results?.bindings?.length > 0) {
-            const itemUri = result.results.bindings[0].item.value;
-            const qNumber = itemUri.split('/').pop();
-            resolutionCache.set(cacheKey, qNumber);
-            return qNumber;
-        }
-    } catch (error) {
-        console.error(`Failed to resolve LoC ${locId}:`, error);
-    }
-    
-    resolutionCache.set(cacheKey, null);
-    return null;
-}
-
-/**
- * Resolve ORCID identifier to Wikidata item
- * @param {string} orcidId - ORCID identifier
- * @returns {Promise<string|null>} Wikidata Q-number or null
- */
-export async function resolveORCIDToWikidata(orcidId) {
-    const cacheKey = `orcid:${orcidId}`;
-    if (resolutionCache.has(cacheKey)) {
-        return resolutionCache.get(cacheKey);
-    }
-    
-    const query = `
-        SELECT ?item WHERE {
-            ?item wdt:P496 "${orcidId}" .
-        }
-        LIMIT 1
-    `;
-    
-    try {
-        const result = await executeSparqlQuery(query);
-        if (result.results?.bindings?.length > 0) {
-            const itemUri = result.results.bindings[0].item.value;
-            const qNumber = itemUri.split('/').pop();
-            resolutionCache.set(cacheKey, qNumber);
-            return qNumber;
-        }
-    } catch (error) {
-        console.error(`Failed to resolve ORCID ${orcidId}:`, error);
-    }
-    
-    resolutionCache.set(cacheKey, null);
-    return null;
-}
-
-/**
- * Resolve ISNI identifier to Wikidata item
- * @param {string} isniId - ISNI identifier
- * @returns {Promise<string|null>} Wikidata Q-number or null
- */
-export async function resolveISNIToWikidata(isniId) {
-    const cacheKey = `isni:${isniId}`;
-    if (resolutionCache.has(cacheKey)) {
-        return resolutionCache.get(cacheKey);
-    }
-    
-    const query = `
-        SELECT ?item WHERE {
-            ?item wdt:P213 "${isniId}" .
-        }
-        LIMIT 1
-    `;
-    
-    try {
-        const result = await executeSparqlQuery(query);
-        if (result.results?.bindings?.length > 0) {
-            const itemUri = result.results.bindings[0].item.value;
-            const qNumber = itemUri.split('/').pop();
-            resolutionCache.set(cacheKey, qNumber);
-            return qNumber;
-        }
-    } catch (error) {
-        console.error(`Failed to resolve ISNI ${isniId}:`, error);
-    }
-    
-    resolutionCache.set(cacheKey, null);
-    return null;
-}
-
-/**
- * Resolve Wikidata identifier (returns as-is)
- * @param {string} qNumber - Wikidata Q-number
- * @returns {Promise<string>} Same Q-number
- */
-export async function resolveWikidataId(qNumber) {
-    // Direct Wikidata reference, return as-is
-    return qNumber;
-}
-
-/**
- * Map of known license URLs to Wikidata items
- */
-const LICENSE_MAPPING = {
-    'https://www.wikidata.org/wiki/Q20007257': 'Q20007257', // CC-BY 4.0
-    'https://creativecommons.org/licenses/by/4.0/': 'Q20007257', // CC-BY 4.0
-    'https://creativecommons.org/licenses/by-sa/4.0/': 'Q18199165', // CC-BY-SA 4.0
-    'https://creativecommons.org/licenses/by-nc/4.0/': 'Q34179348', // CC-BY-NC 4.0
-    'https://creativecommons.org/licenses/by-nc-sa/4.0/': 'Q42553662', // CC-BY-NC-SA 4.0
-    'https://creativecommons.org/licenses/by-nd/4.0/': 'Q36795408', // CC-BY-ND 4.0
-    'https://creativecommons.org/publicdomain/zero/1.0/': 'Q6938433', // CC0
-};
-
-/**
- * Map of ISO 639-1 language codes to Wikidata items
- */
-const LANGUAGE_MAPPING = {
-    'http://id.loc.gov/vocabulary/iso639-1/en': 'Q1860', // English
-    'http://id.loc.gov/vocabulary/iso639-1/nl': 'Q7411', // Dutch
-    'http://id.loc.gov/vocabulary/iso639-1/de': 'Q188', // German
-    'http://id.loc.gov/vocabulary/iso639-1/fr': 'Q150', // French
-    'http://id.loc.gov/vocabulary/iso639-1/es': 'Q1321', // Spanish
-    'http://id.loc.gov/vocabulary/iso639-1/it': 'Q652', // Italian
-    'http://id.loc.gov/vocabulary/iso639-1/pt': 'Q5146', // Portuguese
-    'http://id.loc.gov/vocabulary/iso639-1/ru': 'Q7737', // Russian
-    'http://id.loc.gov/vocabulary/iso639-1/zh': 'Q7850', // Chinese
-    'http://id.loc.gov/vocabulary/iso639-1/ja': 'Q5287', // Japanese
-    'http://id.loc.gov/vocabulary/iso639-1/ar': 'Q13955', // Arabic
-    'http://id.loc.gov/vocabulary/iso639-1/ko': 'Q9176', // Korean
-};
-
-/**
- * Main dispatcher to resolve identifier to Wikidata item
- * @param {string} identifierType - Type of identifier detected
- * @param {string} identifierValue - The identifier value
- * @param {string} originalUrl - The original URL/ID value
- * @returns {Promise<string|null>} Wikidata Q-number or null
- */
-export async function resolveIdentifierToWikidata(identifierType, identifierValue, originalUrl = null) {
-    // Check for known license mappings first
-    if (originalUrl && LICENSE_MAPPING[originalUrl]) {
-        return LICENSE_MAPPING[originalUrl];
-    }
-    
-    // Check for language code mappings
-    if (originalUrl && LANGUAGE_MAPPING[originalUrl]) {
-        return LANGUAGE_MAPPING[originalUrl];
-    }
-    
-    // Dispatch based on identifier type
-    switch (identifierType) {
-        case 'viaf':
-            return await resolveVIAFToWikidata(identifierValue);
-        case 'geonames':
-            return await resolveGeoNamesToWikidata(identifierValue);
-        case 'oclc':
-            return await resolveOCLCToWikidata(identifierValue);
-        case 'loc':
-            return await resolveLocToWikidata(identifierValue);
-        case 'orcid':
-            return await resolveORCIDToWikidata(identifierValue);
-        case 'isni':
-            return await resolveISNIToWikidata(identifierValue);
-        case 'wikidata':
-            return await resolveWikidataId(identifierValue);
-        case 'iso639-1':
-            // For language codes, check the mapping
-            return LANGUAGE_MAPPING[originalUrl] || null;
-        default:
-            console.warn(`Unknown identifier type: ${identifierType}`);
-            return null;
-    }
-}
-
-/**
- * Clear the resolution cache
- */
-export function clearResolutionCache() {
-    resolutionCache.clear();
 }

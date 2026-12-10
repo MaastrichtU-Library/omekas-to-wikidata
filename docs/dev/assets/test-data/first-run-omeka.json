@@ -1,0 +1,20 @@
+[
+  {
+    "@context": { "dcterms": "http://purl.org/dc/terms/" },
+    "@type": ["o:Item"],
+    "o:id": 1,
+    "o:title": "Practice dataset about August Strindberg",
+    "dcterms:title": [{ "type": "literal", "@value": "Practice dataset about August Strindberg", "@language": "en" }],
+    "dcterms:type": [{ "type": "uri", "@id": "https://www.wikidata.org/entity/Q1172284", "o:label": "data set" }],
+    "dcterms:subject": [{ "type": "uri", "@id": "https://idref.fr/027333779", "o:label": "Strindberg, August (1849–1912)" }]
+  },
+  {
+    "@context": { "dcterms": "http://purl.org/dc/terms/" },
+    "@type": ["o:Item"],
+    "o:id": 2,
+    "o:title": "Practice dataset about Maurice Prozor",
+    "dcterms:title": [{ "type": "literal", "@value": "Practice dataset about Maurice Prozor", "@language": "en" }],
+    "dcterms:type": [{ "type": "uri", "@id": "https://www.wikidata.org/entity/Q1172284", "o:label": "data set" }],
+    "dcterms:subject": [{ "type": "uri", "@id": "https://idref.fr/028017099", "o:label": "Prozor, Maurice (1848–1928)" }]
+  }
+]
