@@ -4,36 +4,9 @@
  * @module reconciliation/core/entity-matcher
  */
 
-import { getConstraintBasedTypes, buildContextualProperties, validateAgainstFormatConstraints, scoreMatchWithConstraints, getConstraintSummary } from '../../utils/constraint-helpers.js';
-import { detectPropertyType, getInputFieldConfig } from '../../utils/property-types.js';
+import { getConstraintBasedTypes, buildContextualProperties, scoreMatchWithConstraints, getConstraintSummary } from '../../utils/constraint-helpers.js';
 import { createElement } from '../../ui/components.js';
-import { searchWikidataItems } from '../../utils/wikidata-search.js';
-
-function getResolvedPropertyObject(propertyMetadata) {
-    if (!propertyMetadata || typeof propertyMetadata !== 'object') {
-        return null;
-    }
-
-    if (propertyMetadata.property && typeof propertyMetadata.property === 'object') {
-        return propertyMetadata.property;
-    }
-
-    return propertyMetadata;
-}
-
-function getResolvedPropertyType(propertyName, propertyMetadata) {
-    const resolvedProperty = getResolvedPropertyObject(propertyMetadata);
-
-    if (resolvedProperty?.datatype) {
-        return resolvedProperty.datatype;
-    }
-
-    if (propertyMetadata?.propertyType) {
-        return propertyMetadata.propertyType;
-    }
-
-    return detectPropertyType(propertyName);
-}
+import { getWikidataSearchQueries, searchWikidataItems } from '../../utils/wikidata-search.js';
 
 /**
  * Check if a value appears to be a date
@@ -87,117 +60,6 @@ export function escapeHtml(text) {
     const div = createElement('div');
     div.textContent = String(text);
     return div.innerHTML;
-}
-
-/**
- * Create automatic reconciliation function
- */
-export function createAutomaticReconciliation(dependencies) {
-    const { 
-        reconciliationData, 
-        state, 
-        storeAllMatches, 
-        storeEmptyMatches, 
-        displayReconciliationResults,
-        displayReconciliationError,
-        markCellAsReconciled,
-        modalUI,
-        currentReconciliationCell,
-        getAutoAdvanceSetting,
-        reconcileNextUnprocessedCell
-    } = dependencies;
-
-    return async function performAutomaticReconciliation(value, property, itemId, valueIndex, mappingId = null) {
-        // Use mappingId if provided, otherwise fall back to property
-        const dataKey = mappingId || property;
-
-        // Get property metadata from reconciliation data if available
-        let propertyMetadata = null;
-        let propertyObj = null;
-        let propData = null;
-
-        if (itemId && reconciliationData[itemId] && reconciliationData[itemId].properties[dataKey]) {
-            propData = reconciliationData[itemId].properties[dataKey];
-            
-            // Get property object from stored metadata
-            if (propData.propertyMetadata) {
-                propertyMetadata = propData.propertyMetadata;
-            } else if (propData.manualPropertyData) {
-                // For manual properties, use the property data
-                propertyMetadata = propData.manualPropertyData.property;
-            }
-        }
-
-        propertyObj = getResolvedPropertyObject(propertyMetadata);
-        
-        // Check if this property type requires reconciliation
-        const propertyType = getResolvedPropertyType(property, propertyMetadata);
-        const inputConfig = getInputFieldConfig(propertyType);
-        
-        // For date properties, skip reconciliation and show date input directly
-        if (propertyType === 'time' || isDateValue(value)) {
-            displayReconciliationResults([], propertyType, value);
-            return;
-        }
-        
-        try {
-            let matches = [];
-            let hasBeenReconciled = false;
-            
-            // Check if we already have reconciliation data from batch reconciliation
-            if (propData && propData.reconciled[valueIndex]) {
-                const reconciledData = propData.reconciled[valueIndex];
-                
-                // Check if reconciliation has been attempted (regardless of results)
-                if (reconciledData.matches !== undefined) {
-                    hasBeenReconciled = true;
-                    matches = reconciledData.matches || [];
-                }
-            }
-            
-            // Only fetch new matches if reconciliation has never been attempted
-            if (!hasBeenReconciled) {
-                
-                // Validate against format constraints before making API calls
-                if (propertyObj) {
-                    const formatValidation = validateAgainstFormatConstraints(value, propertyObj);
-                    if (!formatValidation.isValid) {
-                        console.warn(`⚠️ Format constraint violation for ${propertyObj.id}:`, formatValidation.violations);
-                        // Still proceed with reconciliation but log the issue
-                    }
-                }
-                
-                // Get all mapped keys for contextual property building
-                const currentState = state.getState();
-                const allMappings = currentState.mappings?.mappedKeys || [];
-                
-                // Try reconciliation API first with property object and context
-                matches = await tryReconciliationApi(value, propertyObj || property, allMappings);
-                
-                // If no good matches, try direct Wikidata search
-                if (!matches || matches.length === 0) {
-                    matches = await tryDirectWikidataSearch(value);
-                }
-                
-                // Store matches (even if empty) to track that reconciliation was attempted
-                if (itemId && valueIndex !== undefined) {
-                    if (matches && matches.length > 0) {
-                        storeAllMatches({ itemId, property, valueIndex }, matches, matches[0]);
-                    } else {
-                        storeEmptyMatches({ itemId, property, valueIndex });
-                    }
-                }
-            }
-            
-            // In the manual modal flow we always show matches, even for perfect scores,
-            // so the user can confirm, override, or correct the reconciliation choice.
-            await displayReconciliationResults(matches, propertyType, value);
-            
-        } catch (error) {
-            console.error('Error during automatic reconciliation:', error);
-            displayReconciliationError(error);
-        }
-    };
 }
 
 // Circuit breaker state for API health monitoring
@@ -314,17 +176,10 @@ export async function tryReconciliationApi(value, propertyObj, allMappings = [])
     // Build contextual properties for better disambiguation
     const contextualProperties = buildContextualProperties(propertyObj, allMappings);
     
-    const query = {
-        queries: {
-            q1: {
-                query: value,
-                type: entityTypes,
-                properties: contextualProperties
-            }
-        }
-    };
-    
-    const requestBody = "queries=" + encodeURIComponent(JSON.stringify(query.queries));
+    const queries = Object.fromEntries(getWikidataSearchQueries(value).map((query, index) => [
+        `q${index + 1}`, { query, type: entityTypes, properties: contextualProperties }
+    ]));
+    const requestBody = new URLSearchParams({ queries: JSON.stringify(queries) });
     
     // Retry configuration
     const maxRetries = 3;
@@ -369,7 +224,16 @@ export async function tryReconciliationApi(value, propertyObj, allMappings = [])
                 circuitBreaker.fallbackApiFailures = 0;
             }
             
-            return parseReconciliationResults(data, value, propertyObj);
+            const matches = new Map();
+            for (const [key, { query }] of Object.entries(queries).reverse()) {
+                for (const match of parseReconciliationResults({ q1: data[key] }, query, propertyObj)) {
+                    if (!matches.has(match.id)) {
+                        const candidate = { ...match, searchQuery: query };
+                        matches.set(match.id, key === 'q1' ? candidate : { ...candidate, matchReason: 'Name search candidate', requiresReview: true });
+                    }
+                }
+            }
+            return [...matches.values()];
             
         } catch (error) {
             const isRetryableError = (
@@ -501,6 +365,7 @@ export async function tryDirectWikidataSearch(value) {
                 id: result.id,
                 name: result.label || result.id,
                 description: result.description || '',
+                searchQuery: result.searchQuery,
                 score: Math.round(80), // Lower base score for fallback search
                 url: result.concepturi || `https://www.wikidata.org/wiki/${result.id}`,
                 originalScore: 80,

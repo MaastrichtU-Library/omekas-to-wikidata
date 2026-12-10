@@ -1,0 +1,107 @@
+[
+  {
+    "@context": { "dcterms": "http://purl.org/dc/terms/" },
+    "@type": ["o:Item"],
+    "o:id": 1,
+    "o:title": "Mapping test — Mixed contributor values",
+    "dcterms:title": [
+      { "type": "literal", "@value": "Mapping test — Mixed contributor values", "@language": "en" }
+    ],
+    "dcterms:type": [
+      { "type": "literal", "@value": "letter" }
+    ],
+    "dcterms:contributor": [
+      {
+        "type": "valuesuggest:idref:all",
+        "@id": "http://www.idref.fr/028017099/id",
+        "o:label": "Prozor, Maurice (1848–1928)"
+      },
+      {
+        "type": "uri",
+        "@id": "https://example.org/people/anne-author",
+        "o:label": "Anne Author"
+      },
+      {
+        "type": "uri",
+        "@id": "https://example.net/record/17"
+      },
+      {
+        "type": "uri",
+        "@id": "https://www.wikidata.org/entity/Q42",
+        "o:label": "Douglas Adams"
+      },
+      {
+        "type": "valuesuggest:oclc:viaf",
+        "@id": "https://viaf.org/viaf/55339292",
+        "o:label": "Maurice Prozor via VIAF"
+      },
+      {
+        "type": "literal",
+        "@value": "Claire Martin",
+        "@language": "fr"
+      }
+    ]
+  },
+  {
+    "@context": { "dcterms": "http://purl.org/dc/terms/" },
+    "@type": ["o:Item"],
+    "o:id": 2,
+    "o:title": "Mapping test — Authority matches and missing labels",
+    "dcterms:title": [
+      { "type": "literal", "@value": "Mapping test — Authority matches and missing labels", "@language": "en" }
+    ],
+    "dcterms:contributor": [
+      {
+        "type": "uri",
+        "@id": "https://idref.fr/027333779",
+        "o:label": "Strindberg, August (1849–1912)"
+      },
+      {
+        "type": "valuesuggest:idref:all",
+        "@id": "http://www.idref.fr/032274432/id",
+        "o:label": "Strindberg, August (1849–1912)"
+      },
+      {
+        "type": "valuesuggest:idref:all",
+        "@id": "https://www.idref.fr/165197641"
+      },
+      {
+        "type": "literal",
+        "@value": "A contributor entered as plain text"
+      }
+    ]
+  },
+  {
+    "@context": { "dcterms": "http://purl.org/dc/terms/" },
+    "@type": ["o:Item"],
+    "o:id": 3,
+    "o:title": "Mapping test — Identifiers and text-form URLs",
+    "dcterms:title": [
+      { "type": "literal", "@value": "Mapping test — Identifiers and text-form URLs", "@language": "en" }
+    ],
+    "dcterms:identifier": [
+      {
+        "type": "literal",
+        "@value": "https://doi.org/10.1000/182"
+      },
+      {
+        "type": "literal",
+        "@value": "10.1000/182"
+      },
+      {
+        "type": "uri",
+        "@id": "https://maastrichtuniversity.on.worldcat.org/oclc/1453617041",
+        "o:label": "WorldCat catalogue record"
+      },
+      {
+        "type": "uri",
+        "@id": "https://example.org/catalogue/collection-7",
+        "o:label": "Local catalogue entry"
+      },
+      {
+        "type": "literal",
+        "@value": "Internal inventory number 0007"
+      }
+    ]
+  }
+]

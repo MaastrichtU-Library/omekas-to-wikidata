@@ -503,10 +503,10 @@ function setupLanguageSelection() {
         return;
     }
     
-    // Set default language from storage or confirmed data
-    const confirmedLanguage = window.currentModalContext.selectedLanguage;
-    const sourceLanguage = window.currentModalContext.sourceLanguage;
-    const defaultLanguage = confirmedLanguage || sourceLanguage || getStoredLanguage();
+    const { selectedLanguage, sourceLanguage, propertyData } = window.currentModalContext;
+    const stateManager = window.debugState || window.currentState;
+    const labelLanguage = propertyData?.id === 'label' ? stateManager?.getState().labelLanguage : null;
+    const defaultLanguage = selectedLanguage || sourceLanguage || labelLanguage || getStoredLanguage();
     
     if (defaultLanguage) {
         languageSearch.value = defaultLanguage.label;

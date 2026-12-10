@@ -7,89 +7,192 @@
 import { extractAvailableFields } from '../mapping/core/data-analyzer.js';
 import { getPropertyInfo, getPropertyConstraints } from '../api/wikidata.js';
 
+function compactIsbn(value) {
+    return value.replace(/[-\s]/g, '').toUpperCase();
+}
+
+function hasIsbnChecksum(value) {
+    const digits = compactIsbn(value);
+    if (digits.length === 10) {
+        return [...digits].reduce((sum, digit, index) => sum + (digit === 'X' ? 10 : Number(digit)) * (10 - index), 0) % 11 === 0;
+    }
+
+    return [...digits].reduce((sum, digit, index) => sum + Number(digit) * (index % 2 === 0 ? 1 : 3), 0) % 10 === 0;
+}
+
+function isbnLookupValues(value) {
+    const digits = compactIsbn(value);
+    const prefix = digits.length === 13 ? [digits.slice(0, 3)] : [];
+    const body = digits.slice(prefix.length * 3, -1);
+    const checkDigit = digits.at(-1);
+    const variants = new Set([value, digits]);
+
+    // Equal digit sequences identify the same edition even when stored with different separators.
+    for (let groupEnd = 1; groupEnd <= 5 && groupEnd < body.length - 1; groupEnd++) {
+        for (let publisherEnd = groupEnd + 1; publisherEnd < body.length; publisherEnd++) {
+            variants.add([...prefix, body.slice(0, groupEnd), body.slice(groupEnd, publisherEnd), body.slice(publisherEnd), checkDigit].join('-'));
+        }
+    }
+
+    return [...variants];
+}
+
 /**
- * Mapping of identifier types to their corresponding Wikidata properties
+ * Shared rules for recognizing identifiers and mapping them to Wikidata properties.
+ * Use the first populated capture group for the ID, or the entire match if there is no capture.
+ * An optional normalize function can canonicalize the ID while preserving the original input.
  */
 export const IDENTIFIER_PROPERTY_MAPPINGS = {
     'ark': {
         propertyId: 'P8091',
+        scholarly: true,
         label: 'Archival Resource Key',
         description: 'identifier for a digital or physical object, conforming to the ARK identifier scheme',
-        pattern: /ark:[\\/]?[0-9]+[\\/][0-9a-zA-Z._\-]+/i
+        pattern: /^(?:https?:\/\/[^/?#]+\/(?:[^/?#]+\/)*)?(ark:\/?\d+\/[0-9a-z._~-]+(?:\/[0-9a-z._~-]+)*)(?:[?#]\S*)?$/i,
+        normalize: identifier => identifier.replace(/^ark:\/?/i, 'ark:/')
     },
     'viaf': {
         propertyId: 'P214',
         label: 'VIAF ID',
         description: 'identifier for the Virtual International Authority File database',
-        pattern: /viaf\.org\/viaf\/(\d+)|^viaf:(\d+)/i
+        pattern: /^(?:https?:\/\/(?:www\.)?viaf\.org\/viaf\/|viaf:)(\d+)\/?(?:[?#]\S*)?$/i
+    },
+    'idref': {
+        propertyId: 'P269',
+        label: 'IdRef ID',
+        description: 'identifier for an authority record in the French IdRef repository',
+        pattern: /^https?:\/\/(?:www\.)?idref\.fr\/(\d{8}[\dX])(?:\/id|\.rdf|\.xml)?\/?(?:[?#]\S*)?$/i,
+        normalize: identifier => identifier.toUpperCase()
     },
     'geonames': {
         propertyId: 'P1566',
         label: 'GeoNames ID',
         description: 'identifier in the GeoNames geographical database',
-        pattern: /geonames\.org\/(\d+)|^geonames:(\d+)/i
+        pattern: /^(?:https?:\/\/(?:(?:www|sws)\.)?geonames\.org\/|geonames:)(\d+)(?:\/[^?#]*)?(?:[?#]\S*)?$/i
     },
     'loc': {
         propertyId: 'P244',
         label: 'Library of Congress authority ID',
         description: 'Library of Congress name authority (persons, families, corporate bodies, events, places, works and expressions)',
-        pattern: /id\.loc\.gov\/authorities\/\w+\/([a-z]+\d+)|^loc:([a-z]+\d+)/i
+        pattern: /^(?:https?:\/\/id\.loc\.gov\/authorities\/\w+\/|loc:)([a-z]+\d+)(?:\.[a-z]+|\/)?(?:[?#]\S*)?$/i,
+        normalize: identifier => identifier.toLowerCase()
     },
     'orcid': {
         propertyId: 'P496',
         label: 'ORCID iD',
         description: 'identifier for a person or organization in the ORCID registry',
-        pattern: /orcid\.org\/(\d{4}-\d{4}-\d{4}-\d{3}[0-9X])|^orcid:(\d{4}-\d{4}-\d{4}-\d{3}[0-9X])/i
+        pattern: /^(?:https?:\/\/(?:www\.)?orcid\.org\/|orcid:)(\d{4}-\d{4}-\d{4}-\d{3}[\dX])\/?(?:[?#]\S*)?$/i,
+        normalize: identifier => identifier.toUpperCase()
     },
     'doi': {
         propertyId: 'P356',
+        scholarly: true,
         label: 'DOI',
         description: 'serial code used to uniquely identify digital objects',
-        pattern: /doi\.org\/(10\.\d{4,}\/[-._;()\/:a-zA-Z0-9]+)|^doi:(10\.\d{4,}\/[-._;()\/:a-zA-Z0-9]+)/i
+        pattern: /^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:)?(10\.\d{4,}\/[^\s?#]+)(?:[?#]\S*)?$/i,
+        lookupValues: identifier => [...new Set([identifier, identifier.toLowerCase(), identifier.toUpperCase()])]
     },
     'isbn': {
         propertyId: 'P212',
+        scholarly: true,
         label: 'ISBN-13',
         description: '13-digit International Standard Book Number',
-        pattern: /^(?:ISBN[-\s]?)?(?:97[89])[-\s]?\d{1,5}[-\s]?\d{1,7}[-\s]?\d{1,6}[-\s]?\d$/i
+        pattern: /^(?:urn:isbn:|isbn(?:-13)?[-:\s]*)?((?:97[89])(?:[-\s]?\d){10})$/i,
+        validate: hasIsbnChecksum,
+        normalize: identifier => identifier.replace(/\s+/g, '-'),
+        lookupValues: isbnLookupValues
+    },
+    'isbn-10': {
+        propertyId: 'P957',
+        scholarly: true,
+        label: 'ISBN-10',
+        description: '10-digit International Standard Book Number',
+        pattern: /^(?:urn:isbn:|isbn(?:-10)?[-:\s]*)?(\d(?:[-\s]?\d){8}[-\s]?[\dX])$/i,
+        validate: hasIsbnChecksum,
+        normalize: identifier => identifier.replace(/\s+/g, '-').toUpperCase(),
+        lookupValues: isbnLookupValues
     },
     'issn': {
         propertyId: 'P236',
+        scholarly: true,
         label: 'ISSN',
         description: 'International Standard Serial Number',
-        pattern: /^(?:ISSN[-\s]?)?\d{4}[-\s]?\d{3}[\dX]$/i
+        pattern: /^(?:https?:\/\/portal\.issn\.org\/resource\/ISSN\/|urn:issn:|issn[-:\s]*)?(\d{4}[-\s]?\d{3}[\dX])\/?(?:[?#]\S*)?$/i,
+        normalize: identifier => identifier.replace(/[-\s]/g, '').toUpperCase().replace(/^(\d{4})/, '$1-')
     },
     'isni': {
         propertyId: 'P213',
         label: 'ISNI',
         description: 'International Standard Name Identifier',
-        pattern: /isni\.org\/isni\/(\d{15}[\dX])|^isni:(\d{15}[\dX])/i
+        pattern: /^(?:https?:\/\/(?:www\.)?isni\.org\/isni\/|isni:)(\d{15}[\dX])\/?(?:[?#]\S*)?$/i,
+        normalize: identifier => identifier.toUpperCase()
     },
     'handle': {
         propertyId: 'P1184',
+        scholarly: true,
         label: 'Handle ID',
         description: 'identifier for an item in the Handle system',
-        pattern: /hdl\.handle\.net\/(\d+\/\S+)|^hdl:(\d+\/\S+)/i
+        pattern: /^(?:https?:\/\/hdl\.handle\.net\/|hdl:)(\d+(?:\.\d+)*\/[^\s?#]+)(?:[?#]\S*)?$/i
     },
     'oclc': {
         propertyId: 'P243',
+        scholarly: true,
         label: 'OCLC control number',
         description: 'identifier for a unique bibliographic record in OCLC WorldCat',
-        pattern: /worldcat\.org\/oclc\/(\d+)(?:\/|$)/i
+        pattern: /^(?:https?:\/\/(?:[\w-]+\.)*worldcat\.org\/(?:oclc\/|title\/(?:[^/?#]+\/oclc\/)?)|oclc:)(\d+)\/?(?:[?#]\S*)?$/i
     },
     'wikidata': {
         propertyId: null, // Direct Q-number, no property mapping needed
         label: 'Wikidata Item',
         description: 'Direct Wikidata entity reference',
-        pattern: /wikidata\.org\/(?:entity|wiki)\/(Q\d+)|^(Q\d+)$/i
+        pattern: /^(?:https?:\/\/(?:www\.)?wikidata\.org\/(?:entity|wiki)\/)?(Q[1-9]\d*)\/?(?:[?#]\S*)?$/i,
+        normalize: identifier => identifier.toUpperCase()
     },
     'iso639-1': {
-        propertyId: null, // Language codes map directly to Wikidata items
+        propertyId: 'P218',
+        autoMap: false,
         label: 'ISO 639-1 Language Code',
         description: 'Two-letter language code from ISO 639-1 standard',
-        pattern: /id\.loc\.gov\/vocabulary\/iso639-1\/([a-z]{2})/i
+        pattern: /^(?:https?:\/\/id\.loc\.gov\/vocabulary\/iso639-1\/|iso639-1:)([a-z]{2})(?:\.[a-z]+|\/)?(?:[?#]\S*)?$/i,
+        normalize: identifier => identifier.toLowerCase()
     }
 };
+
+// These Wikidata properties accept identifiers even though they have no parser rule.
+const ADDITIONAL_EXTERNAL_ID_PROPERTY_IDS = new Set(['P227', 'P396', 'P646', 'P345']);
+
+/** Identify external-ID properties when a mapping does not provide its datatype. */
+export function isExternalIdentifierProperty(propertyId) {
+    return Boolean(propertyId && (
+        ADDITIONAL_EXTERNAL_ID_PROPERTY_IDS.has(propertyId)
+        || Object.values(IDENTIFIER_PROPERTY_MAPPINGS).some(rule => rule.propertyId === propertyId)
+    ));
+}
+
+function matchRegisteredIdentifier(value) {
+    if (typeof value !== 'string') {
+        return null;
+    }
+
+    for (const [type, rule] of Object.entries(IDENTIFIER_PROPERTY_MAPPINGS)) {
+        const match = value.match(rule.pattern);
+        if (match) {
+            const identifier = match.slice(1).find(Boolean) ?? match[0];
+            if (rule.validate && !rule.validate(identifier)) continue;
+
+            return {
+                type,
+                propertyId: rule.propertyId,
+                autoMap: rule.autoMap !== false,
+                label: rule.label,
+                identifierValue: rule.normalize ? rule.normalize(identifier) : identifier,
+                originalValue: value
+            };
+        }
+    }
+
+    return null;
+}
 
 /**
  * Detects if a value contains an identifier and returns comprehensive metadata
@@ -209,27 +312,17 @@ export function detectIdentifier(value, fieldKey) {
     if (!value) return null;
     
     // Extract string value from various formats
-    let stringValue = extractStringValue(value);
+    const stringValue = extractStringValue(value);
     if (!stringValue) return null;
     
-    // Check against each identifier pattern
-    for (const [type, config] of Object.entries(IDENTIFIER_PROPERTY_MAPPINGS)) {
-        const match = stringValue.match(config.pattern);
-        if (match) {
-            // Extract the actual identifier value (without URL parts)
-            const identifierValue = match[1] || match[2] || match[0];
-            
-            return {
-                type: type,
-                propertyId: config.propertyId,
-                label: config.label,
-                description: config.description,
-                identifierValue: identifierValue,
-                originalValue: stringValue,
-                fieldKey: fieldKey,
-                confidence: 1.0  // High confidence for pattern matches
-            };
-        }
+    const detection = matchRegisteredIdentifier(stringValue);
+    if (detection) {
+        return {
+            ...detection,
+            description: IDENTIFIER_PROPERTY_MAPPINGS[detection.type].description,
+            fieldKey,
+            confidence: 1.0
+        };
     }
     
     // Check field name hints for identifier types
@@ -247,22 +340,6 @@ export function detectIdentifier(value, fieldKey) {
             originalValue: stringValue,
             fieldKey: fieldKey,
             confidence: 0.9
-        };
-    }
-    
-    // Check for ISBN-10 (convert to ISBN-13)
-    const isbn10Pattern = /^(?:ISBN[-\s]?)?(?:\d{9}[\dX])$/i;
-    if (isbn10Pattern.test(stringValue.replace(/[-\s]/g, ''))) {
-        return {
-            type: 'isbn',
-            propertyId: IDENTIFIER_PROPERTY_MAPPINGS.isbn.propertyId,
-            label: IDENTIFIER_PROPERTY_MAPPINGS.isbn.label,
-            description: IDENTIFIER_PROPERTY_MAPPINGS.isbn.description,
-            identifierValue: stringValue,
-            originalValue: stringValue,
-            fieldKey: fieldKey,
-            confidence: 0.95,
-            note: 'ISBN-10 detected, may need conversion to ISBN-13'
         };
     }
     
@@ -376,32 +453,6 @@ export async function createIdentifierMapping(fieldKey, detection, sampleValue) 
     // Analyze available fields in the sample value for value transformation
     const availableFields = extractAvailableFields(sampleValue);
     
-    // Determine the best default field using the same logic as manual mappings
-    // Priority: @id > @value > other @ fields > first available (but ignore @type)
-    let selectedAtField = null;
-    let selectedObjectIndex = null;
-    
-    if (availableFields.length > 1) {
-        // Find the most logical default field
-        let defaultField = availableFields.find(field => field.key === '@id');
-        if (!defaultField) {
-            defaultField = availableFields.find(field => field.key === '@value');
-        }
-        if (!defaultField) {
-            // Look for other @ fields, but exclude @type
-            defaultField = availableFields.find(field => 
-                field.key.startsWith('@') && field.key !== '@type'
-            );
-        }
-        if (!defaultField) {
-            // Fall back to first non-@type field
-            defaultField = availableFields.find(field => field.key !== '@type') || availableFields[0];
-        }
-        
-        selectedAtField = defaultField?.key || null;
-        selectedObjectIndex = Array.isArray(sampleValue) ? 0 : null;
-    }
-    
     // Fetch property information and constraints via API
     let propertyInfo = null;
     let constraints = null;
@@ -461,8 +512,6 @@ export async function createIdentifierMapping(fieldKey, detection, sampleValue) 
         identifierType: detection.type,
         displayName: `${fieldKey} (${truncatedValue || detection.identifierValue})`,
         sampleValue: sampleValue,  // Store sample value for field analysis
-        selectedAtField: selectedAtField,  // Store selected field for value extraction
-        selectedObjectIndex: selectedObjectIndex,
         extractionMode: 'auto',
         availableFields: availableFields  // Store available fields for UI
     };
@@ -514,28 +563,7 @@ export function analyzeFieldsForIdentifiers(items) {
  * @returns {Object|null} Detection result with type and extracted ID, or null if no identifier found
  */
 export function detectValueIdentifier(valueObj) {
-    if (!valueObj || typeof valueObj !== 'object' || !valueObj['@id']) {
-        return null;
-    }
-    
-    const idValue = valueObj['@id'];
-    
-    // Check against each identifier pattern
-    for (const [type, config] of Object.entries(IDENTIFIER_PROPERTY_MAPPINGS)) {
-        const match = idValue.match(config.pattern);
-        if (match) {
-            // Extract the actual identifier value
-            const identifierValue = match[1] || match[2] || match[0];
-            
-            return {
-                type: type,
-                identifierValue: identifierValue,
-                originalValue: idValue,
-                propertyId: config.propertyId,
-                label: config.label
-            };
-        }
-    }
-    
-    return null;
+    return valueObj && typeof valueObj === 'object'
+        ? matchRegisteredIdentifier(valueObj['@id'])
+        : null;
 }

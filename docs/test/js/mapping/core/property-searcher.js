@@ -733,6 +733,7 @@ export async function selectProperty(property, state) {
     
     // Fetch and display constraints (existing flow)
     await displayPropertyConstraints(property.id);
+    if (window.currentMappingKeyData !== keyData || window.currentMappingSelectedProperty?.id !== property.id) return;
     
     // NEW: Transition to Stage 2 after property selection
     await transitionToDataTypeConfiguration(property);
@@ -788,11 +789,11 @@ export async function displayDataTypeConfiguration(property) {
     try {
         // Fetch complete property data
         const propertyData = await getCompletePropertyData(property.id);
-        
-        // Log property data for developer inspection
-        
+        if (!datatypeContainer.isConnected || window.currentMappingSelectedProperty?.id !== property.id) return;
+
         // Update the stored property with complete data
         window.currentMappingSelectedProperty = propertyData;
+        window.updateMappingExtractionUI?.(propertyData);
         
         // Create the main data type display
         const datatypeDisplay = createElement('div', {
