@@ -8,7 +8,7 @@
 |------------|------------|
 | Load/save application state | `state.js` |
 | Handle workflow navigation | `navigation.js` |
-| Import Omeka S data | `steps/input.js` |
+| Import Omeka S data or fetch the selected JSON for review | `steps/input.js` |
 | Map fields to Wikidata properties | `steps/mapping.js`, `mapping/` |
 | Preview original Omeka values and target-specific extraction | `mapping/core/value-parts.js`, `mapping/core/target-value.js`, `mapping/ui/modals/mapping-preview.js` |
 | Search Wikidata properties | `mapping/core/property-searcher.js` |
@@ -65,7 +65,7 @@ The application follows a **modular, event-driven architecture**:
 
 ### **input.js**
 - Purpose: Step 1 - Import data from Omeka S API
-- Key features: grouped Omeka API filters with `owner_id` alongside the main collection-scope inputs, default first-page pagination (`page=1`, `per_page=25`), scoped collection warnings, manual-JSON links for the active items selection and resource templates, resource template selection/filtering, user-meaningful sample metadata fields in Data Status, and top-of-page handoff when continuing into Mapping
+- Key features: grouped Omeka API filters, default first-page pagination, scoped collection warnings, manual JSON links and the option to fetch the selected items into the text box for review, resource template selection, and a top-of-page handoff to Mapping.
 - Dependencies: utils/cors-proxy.js, data/mock-data.js
 
 ### **mapping.js**
@@ -213,7 +213,7 @@ The application follows a **modular, event-driven architecture**:
 **wikidata-item-modal.js**
 - Purpose: Wikidata entity reconciliation modal interface
 - Key exports: `createWikidataItemModal()`, `initializeWikidataItemModal()`
-- Features: Shows clickable QIDs and searches catalogue-style personal names in either comma-separated or Wikidata label order
+- Features: Shows clickable QIDs with exact identifier evidence or the actual search term that returned each candidate.
 
 **string-modal.js**
 - Purpose: String and monolingual text reconciliation modal interface
@@ -291,6 +291,7 @@ The application follows a **modular, event-driven architecture**:
 - Purpose: Shared Wikidata item lookup helpers
 - Key exports: `getWikidataSearchQueries()`, `searchWikidataItems()`
 - Features: Builds the original query and a cleaned personal-name variant with given names first and catalogue date ranges removed. Gives cleaned-name results priority and deduplicates returned QIDs.
+- Search results carry the actual search term for display on reconciliation candidates.
 
 ### **utils/identifier-detection.js** and **utils/identifier-resolver.js**
 - Purpose: Detect known identifiers in Omeka values and suggest Wikidata items based on exact statements or direct QIDs.
@@ -316,7 +317,7 @@ The application follows a **modular, event-driven architecture**:
 
 ### **modal-ui.js**
 - Purpose: Modal window management
-- Key exports: `createModalContainer()`, `showModal()`, `closeModal()`
+- Key export: `setupModalUI()` provides opening and closing helpers. Titles can be supplied as DOM elements for imported text.
 
 ### **modal-content.js**
 - Purpose: Generate modal content

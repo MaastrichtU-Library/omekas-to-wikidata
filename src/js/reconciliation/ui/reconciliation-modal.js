@@ -11,6 +11,7 @@
 
 import { createElement } from '../../ui/components.js';
 import { getOmekaFieldFriendlyName } from '../../mapping/core/data-analyzer.js';
+import { getValueCandidates } from '../../mapping/core/value-parts.js';
 import { isExternalIdentifierProperty } from '../../utils/identifier-detection.js';
 import { searchWikidataItems as searchWikidataItemsByName } from '../../utils/wikidata-search.js';
 import { createReconciliationSourceLink } from './reconciliation-display.js';
@@ -22,7 +23,12 @@ import {
     createFallbackModal
 } from './modals/modal-factory.js';
 
-function createModalContextBanner(itemId, property, valueIndex, value, keyObjOrManualProp, mappingId, sourceUrl) {
+function getRecordTitle(item) {
+    const title = getValueCandidates(item?.['o:title'] || item?.['dcterms:title'] || item?.display_title || item?.title);
+    return title.labelValue || title.literalValue;
+}
+
+function createModalContextBanner(itemId, property, valueIndex, value, keyObjOrManualProp, mappingId, valueDetail) {
     const keyName = keyObjOrManualProp?.key || property;
     const fieldLabel = keyObjOrManualProp?.key
         ? getOmekaFieldFriendlyName(keyObjOrManualProp, keyName)
@@ -50,12 +56,15 @@ function createModalContextBanner(itemId, property, valueIndex, value, keyObjOrM
         className: 'reconciliation-modal-context__target'
     }, `Wikidata target: ${wikidataLabel} (${wikidataId})`));
 
-    const valueContext = createElement('div', {
-        className: 'reconciliation-modal-context__value'
-    }, value || 'Empty value');
-    const sourceLink = createReconciliationSourceLink(sourceUrl, value);
-    if (sourceLink) {
-        valueContext.appendChild(sourceLink);
+    const original = valueDetail?.originalLabel || valueDetail?.originalText || valueDetail?.originalUri || value;
+    const sourceUrl = valueDetail?.sourceUrl;
+    const valueContext = createElement('div', { className: 'reconciliation-modal-context__value' }, [
+        createElement('strong', { className: 'reconciliation-modal-context__value-label' }, 'Original value'),
+        original !== sourceUrl ? createElement('div', {}, original || 'Empty value') : null,
+        createReconciliationSourceLink(sourceUrl)
+    ]);
+    if (original !== value && !valueDetail?.itemLookup) {
+        valueContext.appendChild(createElement('small', { className: 'reconciliation-modal-context__mapped-value' }, `Mapped value · ${value}`));
     }
     banner.appendChild(valueContext);
 
@@ -1099,7 +1108,7 @@ export function createOpenReconciliationModalFactory(dependencies) {
         const reconciliationData = currentState.reconciliationData || currentState.reconciliation?.data || {};
         const propertyEntry = reconciliationData[itemId]?.properties?.[mappingId];
         const valueDetail = propertyEntry?.originalValueDetails?.[valueIndex];
-        const sourceUrl = valueDetail?.sourceUrl;
+        const recordTitle = getRecordTitle(reconciliationData[itemId]?.originalData);
         const itemLookup = valueDetail?.itemLookup;
         window.currentModalContext.itemLookup = itemLookup;
 
@@ -1114,7 +1123,7 @@ export function createOpenReconciliationModalFactory(dependencies) {
         // Create modal content
         const modalElement = createReconciliationModal(itemId, property, valueIndex, value, keyObjOrManualProp?.property, existingMatches, state, mappingId);
         modalElement.insertBefore(
-            createModalContextBanner(itemId, property, valueIndex, value, keyObjOrManualProp, mappingId, sourceUrl),
+            createModalContextBanner(itemId, property, valueIndex, value, keyObjOrManualProp, mappingId, valueDetail),
             modalElement.firstChild
         );
 
@@ -1123,7 +1132,8 @@ export function createOpenReconciliationModalFactory(dependencies) {
         setupReconciliationKeyboardShortcuts(shortcutController);
 
         // Open modal using the modal UI system
-        modalUI.openModal('Reconcile Value', modalElement.innerHTML, [], () => {
+        const modalTitle = recordTitle ? createElement('span', { className: 'reconciliation-record-title' }, recordTitle) : 'Reconcile Value';
+        modalUI.openModal(modalTitle, modalElement.innerHTML, [], () => {
             shortcutController?.abort();
             shortcutController = null;
             currentReconciliationCell = null;

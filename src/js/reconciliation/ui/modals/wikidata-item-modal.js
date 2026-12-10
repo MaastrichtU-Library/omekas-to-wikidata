@@ -171,10 +171,12 @@ export async function loadWikidataItemMatches(value, existingMatches = null) {
     let route = hasSearchText ? 'Search by label or text' : 'No label to search. Use manual search.';
     if (lookup) {
         const reason = describeItemLookup(lookup);
-        if (exact.status === 'matched') route = lookup.method === 'direct' ? reason : `Matched via ${reason}`;
+        if (exact.status === 'matched') {
+            route = lookup.method === 'direct' ? `${reason} · ${lookup.id}` : `Matched via ${reason} · ${lookup.identifierValue}`;
+        }
         if (exact.status === 'ambiguous') {
             const count = exact.moreMatches ? `First ${exact.matches.length}` : `${exact.matches.length}`;
-            route = `${count} exact matches via ${reason}. Select a match below.`;
+            route = `${count} exact matches via ${reason} · ${lookup.identifierValue}`;
         }
         if (exact.status === 'no-match') route = `No exact match via ${reason}. ${route}`;
         if (exact.status === 'unavailable') route = `Lookup unavailable for ${reason}. ${route}`;
@@ -210,7 +212,8 @@ export async function searchWikidataEntities(query) {
         return results.map(result => ({
             id: result.id,
             label: result.label || result.id,
-            description: result.description || ''
+            description: result.description || '',
+            searchQuery: result.searchQuery
         }));
         
     } catch (error) {
@@ -231,6 +234,7 @@ export function createWikidataMatchItem(match) {
     const jsEscapedId = match.id.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\"');
     const label = escapeHtml(match.label || match.name || match.id || 'Unnamed');
     const description = match.description ? escapeHtml(match.description) : '';
+    const searchEvidence = match.searchQuery ? escapeHtml(match.searchQuery) : '';
 
     return `
         <div class="wikidata-match-item" data-match-id="${safeMatchId}" onclick="applyWikidataMatchDirectly('${jsEscapedId}')">
@@ -240,6 +244,7 @@ export function createWikidataMatchItem(match) {
                     <a class="match-qid-inline" href="https://www.wikidata.org/wiki/${safeMatchId}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">(${safeMatchId})</a>
                 </div>
                 ${description ? `<div class="match-description">${description}</div>` : ''}
+                ${searchEvidence ? `<div class="item-match-evidence">Found by searching “${searchEvidence}”</div>` : ''}
             </div>
         </div>
     `;

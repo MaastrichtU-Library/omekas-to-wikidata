@@ -184,11 +184,14 @@ export function setupInputStep(state) {
     const manualJsonTextarea = document.getElementById('manual-json-textarea');
     const manualItemsApiHelp = document.getElementById('manual-items-api-help');
     const manualItemsApiLink = document.getElementById('manual-items-api-link');
+    const fetchManualItemsButton = document.getElementById('fetch-manual-items-json');
+    const manualItemsApiStatus = document.getElementById('manual-items-api-status');
     const manualTemplateJsonTextarea = document.getElementById('manual-template-json-textarea');
     const manualTemplateApiHelp = document.getElementById('manual-template-api-help');
     const manualTemplateApiLink = document.getElementById('manual-template-api-link');
     const processManualJsonButton = document.getElementById('process-manual-json-button');
     const cancelManualJsonButton = document.getElementById('cancel-manual-json');
+    let activeManualFetch = null;
 
     const apiParameterFields = [
         { input: document.getElementById('api-resource-template-id'), param: 'resource_template_id' },
@@ -246,11 +249,15 @@ export function setupInputStep(state) {
         return apiBaseUrl ? `${apiBaseUrl}/api/resource_templates` : '';
     }
 
-    function updateManualItemsApiLink() {
+    function getManualItemsApiUrl() {
         const parsedUrl = parseApiUrl(apiUrlInput?.value.trim() || '');
-        const itemsUrl = parsedUrl?.pathname.endsWith('/api/items')
+        return isValidApiUrl(parsedUrl?.href) && supportsPagedItemFetching(parsedUrl.href)
             ? parsedUrl.toString()
             : '';
+    }
+
+    function updateManualItemsApiLink() {
+        const itemsUrl = getManualItemsApiUrl();
 
         if (manualItemsApiLink) {
             manualItemsApiLink.href = itemsUrl || '#';
@@ -865,6 +872,40 @@ export function setupInputStep(state) {
             showManualJsonInput();
         });
     }
+
+    fetchManualItemsButton?.addEventListener('click', async () => {
+        const url = getManualItemsApiUrl();
+        if (!url || activeManualFetch) return;
+        const originalDraft = manualJsonTextarea.value;
+        if (originalDraft.trim() && !window.confirm('Replace the JSON currently in the box with the response from this selection?')) return;
+
+        const request = Symbol();
+        activeManualFetch = request;
+        fetchManualItemsButton.disabled = true;
+        setManualItemsApiStatus('Fetching the selected JSON…');
+        try {
+            const { data } = await fetchWithCorsProxy(url);
+            if (activeManualFetch !== request) return;
+            if (getManualItemsApiUrl() !== url || manualJsonTextarea.value !== originalDraft) {
+                setManualItemsApiStatus('The selection or text changed while fetching. Your text was kept.');
+                return;
+            }
+            if (!isValidOmekaResponse(data)) throw new Error('The response does not contain Omeka S items.');
+
+            manualJsonTextarea.value = JSON.stringify(data, null, 2);
+            updateManualTemplateApiLink(data);
+            setManualItemsApiStatus('JSON is ready to review. Select Process JSON Data when you’re ready.');
+        } catch {
+            if (activeManualFetch === request) {
+                setManualItemsApiStatus('Could not fetch the JSON into the box. Open the items JSON link and paste the response below.');
+            }
+        } finally {
+            if (activeManualFetch === request) {
+                activeManualFetch = null;
+                fetchManualItemsButton.disabled = false;
+            }
+        }
+    });
     
     // Process manual JSON button
     if (processManualJsonButton) {
@@ -881,6 +922,11 @@ export function setupInputStep(state) {
     }
     
     // Helper functions for manual JSON input
+    function setManualItemsApiStatus(message = '') {
+        manualItemsApiStatus.textContent = message;
+        manualItemsApiStatus.hidden = !message;
+    }
+
     function showManualJsonInput() {
         if (manualJsonArea) {
             manualJsonArea.style.display = 'block';
@@ -901,6 +947,9 @@ export function setupInputStep(state) {
     
     function hideManualJsonInput() {
         if (manualJsonArea) {
+            activeManualFetch = null;
+            if (fetchManualItemsButton) fetchManualItemsButton.disabled = false;
+            setManualItemsApiStatus();
             manualJsonArea.style.display = 'none';
             manualJsonTextarea.value = '';
             if (manualTemplateJsonTextarea) {

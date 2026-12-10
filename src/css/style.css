@@ -732,6 +732,15 @@ button {
     text-decoration: none;
 }
 
+#fetch-manual-items-json {
+    font: inherit;
+    padding: 0;
+}
+
+.manual-items-api-status {
+    color: #435b73;
+}
+
 .manual-json-input {
     background: #f8f9fa;
     border: 1px solid var(--border-color);
@@ -3231,9 +3240,17 @@ pre.sample-value {
 .reconciliation-modal-context__eyebrow {
     color: #52606d;
     font-size: 0.78rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+}
+
+.reconciliation-record-title {
+    overflow-wrap: anywhere;
+}
+
+.reconciliation-modal-context__value-label,
+.reconciliation-modal-context__mapped-value {
+    display: block;
+    color: #52606d;
+    font-size: 0.8rem;
 }
 
 .reconciliation-modal-context__field {
@@ -6538,7 +6555,24 @@ pre.sample-value {
 .wikidata-item-section {
     display: flex;
     flex-direction: column;
-    gap: 1.5rem;
+    gap: 1rem;
+}
+
+.wikidata-item-section .manual-search {
+    margin-top: 0;
+    padding: 0;
+}
+
+.wikidata-item-section .search-container {
+    margin-bottom: 0;
+}
+
+.wikidata-item-section .search-results:empty {
+    display: none;
+}
+
+.wikidata-item-section .alternative-actions {
+    margin-top: 0;
 }
 
 .existing-matches .section-title {
@@ -8165,4 +8199,11 @@ a.match-qid-inline:focus-visible {
     margin-bottom: 0.45rem;
     color: #435b73;
     font-size: 0.85rem;
+}
+
+.item-match-evidence {
+    margin-top: 0.2rem;
+    color: #435b73;
+    font-size: 0.78rem;
+    overflow-wrap: anywhere;
 }

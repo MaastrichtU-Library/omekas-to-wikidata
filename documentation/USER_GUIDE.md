@@ -25,7 +25,7 @@ Unscoped browsing defaults to page 1 with 25 items. A scoped request retrieves a
 
 ### If API access fails
 
-Use **Enter JSON manually**. The panel provides a link for the current items selection, so you can open its JSON in a browser, copy the response, and paste it into the tool.
+Use **Enter JSON manually**. Open **items JSON for this selection** to inspect and copy the response, or choose **fetch it into the box** to load the same response into the text box. Review the JSON, then select **Process JSON Data**. If the automatic fetch is unavailable, you can still open the link and paste the response.
 
 For custom field labels, also paste matching resource-template JSON in the optional section. The panel supplies the resource-template API link when it can derive the Omeka S instance. This is particularly useful when a public API can be opened in a browser but cannot be requested by the application because of CORS.
 
@@ -84,6 +84,8 @@ Each value shows a source badge, for example `Literal`, `ValueSuggest: VIAF`, or
 
 ### Reviewing entity matches
 
+- The modal starts with the Omeka record title, followed by the value position, Omeka field, Wikidata property, and original value and link.
+- Check the identifier next to an exact lookup or the search term shown on a name or text candidate before selecting it.
 - Click a suggested result to select it. Exact identifier matches and direct QIDs stay open for review when you reconcile a field in bulk.
 - Click a QID to open that item in Wikidata for verification.
 - Source URLs stay clickable below the reconciliation value and in the review dialog. Use them to verify the original record while reviewing an extracted ID or a Wikidata match.

@@ -243,10 +243,12 @@ test('uses cleaned names in both reconciliation paths and counts only confirmati
   const table = app.reconciliation.reconciliationTable;
   await table.getByText(strindberg, { exact: true }).click();
   await expect(app.modalContent.locator('[data-match-id="Q7724"]')).toContainText('August Strindberg');
+  await expect(app.modalContent.locator('[data-match-id="Q7724"] .item-match-evidence')).toHaveText('Found by searching “August Strindberg”');
   await expect(app.modalContent.locator('#existing-matches .wikidata-match-item').first()).toHaveAttribute('data-match-id', 'Q7724');
   expect(nameSearches).toEqual(expect.arrayContaining([strindberg, 'August Strindberg']));
   await app.modalContent.locator('[data-match-id="Q7724"] .match-label').click();
   await expect(app.modalContent.locator('#wikidata-search')).toHaveValue(prozor);
+  await expect.poll(() => app.modalContent.evaluate(element => element.scrollTop)).toBe(0);
   await app.modalCloseBtn.click();
 
   await table.getByRole('button', { name: 'Reconcile field' }).click();

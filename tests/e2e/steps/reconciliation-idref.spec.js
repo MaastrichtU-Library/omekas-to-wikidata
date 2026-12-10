@@ -88,7 +88,11 @@ test('IdRef URLs resolve to Wikidata items and normalize to bare P269 values @re
   await sourcePage.close();
 
   await authorValue.click();
+  await expect(app.modalTitle).toHaveText('IdRef test — August Strindberg control');
+  await expect(app.modalContent.locator('.reconciliation-modal-context__eyebrow')).toHaveText('Item 2 / value 1');
+  await expect(app.modalContent.locator('.reconciliation-modal-context__value')).toContainText('Strindberg, August (1849-1912)');
   await expect(app.modalContent.getByRole('link', { name: authorSourceUrl, exact: true })).toHaveAttribute('href', authorSourceUrl);
+  await expect(app.modalContent.locator('.item-match-route')).toHaveText('Matched via IdRef ID (P269) · 027333779');
   await expect(app.modalContent.locator('[data-match-id="Q7724"]')).toContainText('August Strindberg');
   await expect(app.modalContent.getByLabel('Apply this choice', { exact: false })).toHaveCount(0);
   await app.modalCloseBtn.click();

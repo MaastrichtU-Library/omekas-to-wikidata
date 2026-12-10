@@ -61,7 +61,7 @@ export async function searchWikidataItems(value, { limit = 10, fetcher = fetch }
         }
 
         const data = await response.json();
-        return Array.isArray(data.search) ? data.search : [];
+        return Array.isArray(data.search) ? data.search.map(result => ({ ...result, searchQuery: query })) : [];
     });
 
     const settledRequests = await Promise.allSettled(requests);

@@ -228,7 +228,8 @@ export async function tryReconciliationApi(value, propertyObj, allMappings = [])
             for (const [key, { query }] of Object.entries(queries).reverse()) {
                 for (const match of parseReconciliationResults({ q1: data[key] }, query, propertyObj)) {
                     if (!matches.has(match.id)) {
-                        matches.set(match.id, key === 'q1' ? match : { ...match, matchReason: 'Name search candidate', requiresReview: true });
+                        const candidate = { ...match, searchQuery: query };
+                        matches.set(match.id, key === 'q1' ? candidate : { ...candidate, matchReason: 'Name search candidate', requiresReview: true });
                     }
                 }
             }
@@ -364,6 +365,7 @@ export async function tryDirectWikidataSearch(value) {
                 id: result.id,
                 name: result.label || result.id,
                 description: result.description || '',
+                searchQuery: result.searchQuery,
                 score: Math.round(80), // Lower base score for fallback search
                 url: result.concepturi || `https://www.wikidata.org/wiki/${result.id}`,
                 originalScore: 80,
