@@ -87,8 +87,19 @@ test('a first-time user can go from the built-in sample to a reviewed export @fi
   await expect(labelRow).toContainText('Language required');
   await page.getByLabel('Default label language', { exact: true }).selectOption('fr');
   await expect(labelRow).toContainText('Default language · French (fr)');
-  await page.getByLabel('Show only values that need review').check();
+  const reviewFilter = page.getByLabel('Show only values that need review');
   const reviewNext = page.getByRole('button', { name: 'Review next value' });
+  const [checkbox, filterText, nextButton] = await Promise.all([
+    reviewFilter.boundingBox(),
+    page.getByText('Show only values that need review', { exact: true }).boundingBox(),
+    reviewNext.boundingBox()
+  ]);
+  const verticalCenter = box => box.y + box.height / 2;
+  expect(checkbox.x + checkbox.width).toBeLessThan(filterText.x);
+  expect(filterText.x + filterText.width).toBeLessThan(nextButton.x);
+  expect(Math.abs(verticalCenter(checkbox) - verticalCenter(filterText))).toBeLessThan(2);
+  expect(Math.abs(verticalCenter(filterText) - verticalCenter(nextButton))).toBeLessThan(2);
+  await reviewFilter.check();
   await reviewNext.click();
   await expect(app.modalTitle).toHaveText(firstTitle);
   await expect(app.modalContent).toContainText('Enter confirms');
@@ -123,7 +134,7 @@ test('a first-time user can go from the built-in sample to a reviewed export @fi
   await expect(page.getByText('All values have been reviewed.')).toBeVisible();
   await expect(reviewNext).toBeDisabled();
   await expect(table.locator('.reconciliation-row:visible')).toHaveCount(0);
-  await page.getByLabel('Show only values that need review').uncheck();
+  await reviewFilter.uncheck();
   await expect(table.locator('.reconciliation-row:visible')).toHaveCount(3);
 
   await page.locator('#proceed-to-designer').click();

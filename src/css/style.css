@@ -8275,6 +8275,20 @@ a.match-qid-inline:focus-visible {
     margin-block: 0.75rem;
 }
 
+.reconciliation-review-controls__filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+}
+
+.reconciliation-review-controls__filter input[type="checkbox"] {
+    flex: none;
+    width: auto;
+    margin: 0;
+    padding: 0;
+}
+
 .needs-review-only .property-value:is([data-status="reconciled"], [data-status="skipped"], [data-status="no-item"]),
 .needs-review-only .reconciliation-row:not(:has(.property-value:not([data-status="reconciled"], [data-status="skipped"], [data-status="no-item"]))) {
     display: none;

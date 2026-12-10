@@ -304,7 +304,10 @@
                         </select>
                     </div>
                     <div class="reconciliation-review-controls">
-                        <label><input id="show-needs-review" type="checkbox" aria-controls="reconciliation-values"> Show only values that need review</label>
+                        <label class="reconciliation-review-controls__filter">
+                            <input id="show-needs-review" type="checkbox" aria-controls="reconciliation-values">
+                            <span>Show only values that need review</span>
+                        </label>
                         <button id="reconcile-next" class="button button--secondary" type="button" disabled>Review next value</button>
                         <span id="review-filter-empty" role="status" hidden>All values have been reviewed.</span>
                     </div>
